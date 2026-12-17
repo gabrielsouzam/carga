@@ -10,6 +10,8 @@
     "cf-typegen": "wrangler types",
     "db:migrate:local": "wrangler d1 migrations apply carga --local",
     "db:migrate:remote": "wrangler d1 migrations apply carga --remote",
+    "db:seed:local": "wrangler d1 execute carga --local --file ../../packages/db/seed/seed.sql",
+    "db:seed:remote": "wrangler d1 execute carga --remote --file ../../packages/db/seed/seed.sql",
     "deploy": "wrangler deploy"
   },
   "dependencies": {

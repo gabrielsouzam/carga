@@ -70,12 +70,21 @@ importers:
       '@carga/domain':
         specifier: workspace:*
         version: link:../domain
+      '@types/node':
+        specifier: 24.10.1
+        version: 24.10.1
       drizzle-kit:
         specifier: 0.31.11
         version: 0.31.11
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
       typescript:
         specifier: 5.9.3
         version: 5.9.3
+      vitest:
+        specifier: 4.1.12
+        version: 4.1.12(@types/node@24.10.1)(vite@7.3.8(@types/node@24.10.1)(tsx@4.23.16))
 
   packages/domain:
     devDependencies:

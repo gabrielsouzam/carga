@@ -26,11 +26,13 @@ Frontend e API ficam no mesmo Worker de propósito: um deploy, um domínio e uma
 Rode da raiz, com pnpm.
 
 - `pnpm dev` sobe o app com Vite e o runtime do Worker.
-- `pnpm test` roda os testes (hoje só no `packages/domain`).
+- `pnpm test` roda os testes (`packages/domain` e `packages/db`).
 - `pnpm typecheck` checa os tipos dos três pacotes.
 - `pnpm build` gera o build do app.
 - `pnpm --filter @carga/db generate` gera uma migração nova a partir do schema.
 - `pnpm --filter @carga/app db:migrate:local` aplica as migrações no D1 local.
+- `SEED_EMAIL=... SEED_NOME=... SEED_DATA_INICIO=YYYY-MM-DD pnpm --filter @carga/db seed:gerar` gera `packages/db/seed/seed.sql` a partir de `plano.ts` (fora do git, contém e-mail).
+- `pnpm --filter @carga/app db:seed:local` (ou `db:seed:remote`) aplica o seed. Ele recria o plano e se recusa a rodar se houver sessões registradas.
 - `pnpm --filter @carga/app cf-typegen` regenera `worker-configuration.d.ts` (o tipo `Env`). Rode depois de mudar o `wrangler.json`.
 
 Antes de dar uma tarefa por concluída, rode `pnpm typecheck` e `pnpm test`.
@@ -103,4 +105,3 @@ Siga o protótipo. Tema escuro, uma cor de destaque só, números com algarismos
 - `database_id` no `wrangler.json` ainda é um placeholder.
 - O manifest do PWA está sem ícones.
 - Os incrementos em `plano.ts` são palpites por tipo de equipamento e precisam ser conferidos na academia.
-- Falta o script de seed que transforma `plano.ts` em inserts no D1.

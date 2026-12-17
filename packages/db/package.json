@@ -4,10 +4,13 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./plano": "./src/plano.ts"
+    "./plano": "./src/plano.ts",
+    "./seed": "./src/seed.ts"
   },
   "scripts": {
     "generate": "drizzle-kit generate",
+    "seed:gerar": "tsx scripts/gerar-seed.ts",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -15,7 +18,10 @@
   },
   "devDependencies": {
     "@carga/domain": "workspace:*",
+    "@types/node": "24.10.1",
     "drizzle-kit": "0.31.11",
-    "typescript": "5.9.3"
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
   }
 }
