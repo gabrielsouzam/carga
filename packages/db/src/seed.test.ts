@@ -41,6 +41,26 @@ describe("montarSeedSql com o plano real", () => {
     for (const d of deletes) expect(guarda).toBeLessThan(d);
   });
 
+  it("converte um e-mail antigo com maiúsculas depois da guarda e antes do primeiro DELETE", () => {
+    const update =
+      "UPDATE usuario SET email = lower(email) WHERE lower(email) = 'dev@local.test' AND email <> 'dev@local.test'";
+    expect(instrucoes(sql)[1]).toBe(update);
+    const posicao = sql.indexOf(update);
+    expect(sql.indexOf(GUARDA_SESSOES)).toBeLessThan(posicao);
+    expect(posicao).toBeLessThan(sql.indexOf("DELETE FROM "));
+  });
+
+  it("usa o e-mail em minúsculas e escapado no UPDATE, no upsert e no ciclo", () => {
+    const outro = montarSeedSql({ ...config, email: "O'Neil@Local.Test" });
+    const esperado = "'o''neil@local.test'";
+    expect(instrucoes(outro)[1]).toBe(
+      `UPDATE usuario SET email = lower(email) WHERE lower(email) = ${esperado} AND email <> ${esperado}`,
+    );
+    expect(inserts(outro, "usuario")[0]).toContain(`VALUES (${esperado},`);
+    expect(inserts(outro, "ciclo")[0]).toContain(`WHERE email = ${esperado})`);
+    expect(outro).not.toMatch(/O''Neil/);
+  });
+
   it("apaga dos filhos para os pais, antes de inserir", () => {
     const ordem = [...sql.matchAll(/^DELETE FROM (\w+);/gm)].map((m) => m[1]);
     expect(ordem).toEqual(["opcao_item", "item_treino", "treino", "ciclo", "exercicio"]);

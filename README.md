@@ -13,7 +13,6 @@ App pessoal para registrar treinos de musculação. Contexto completo, regras e 
 7. Copie `apps/app/.dev.vars.example` para `apps/app/.dev.vars`. O `DEV_EMAIL` tem que ser o mesmo e-mail do seed local.
 8. Confira se está tudo certo com `pnpm typecheck` e `pnpm test`.
 9. Suba o app com `pnpm dev` e abra o endereço que aparecer no terminal. A tela deve mostrar "API: no ar".
-10. Inicie o git com `git init`, depois `git add .` e `git commit -m "Estrutura inicial"`.
 
 ## Banco na Cloudflare (quando for publicar)
 

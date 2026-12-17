@@ -48,7 +48,8 @@ export const GUARDA_SESSOES =
   "WHERE EXISTS (SELECT 1 FROM sessao);";
 
 export function montarSeedSql(config: ConfigSeed, p: TreinoPlano[] = plano): string {
-  const email = escaparTexto(config.email);
+  // Já vem em minúsculas de lerConfigSeed; repetido aqui para quem chamar direto.
+  const email = escaparTexto(config.email.toLowerCase());
   const linhas: string[] = [
     "-- Gerado por `pnpm --filter @carga/db seed:gerar` a partir de src/plano.ts. Não edite.",
     "-- Contém o e-mail do usuário: fica fora do git.",
@@ -61,8 +62,14 @@ export function montarSeedSql(config: ConfigSeed, p: TreinoPlano[] = plano): str
     "-- no primeiro erro, então nada é apagado. Sem sessões, ela não insere nada.",
     "-- Não dá para depender das FKs: sem transação, os DELETE anteriores ao que falhasse já",
     "-- teriam rodado e o plano ficaria pela metade.",
+    "--",
+    "-- O e-mail é gravado em minúsculas, mas o ON CONFLICT(email) diferencia maiúsculas. O UPDATE",
+    "-- converte antes um e-mail antigo com maiúsculas, para não criar um segundo usuário. Ele vem",
+    "-- antes dos DELETE: se falhar (já existem as duas versões), nada foi apagado.",
     "",
     GUARDA_SESSOES,
+    "",
+    `UPDATE usuario SET email = lower(email) WHERE lower(email) = ${email} AND email <> ${email};`,
     "",
     "DELETE FROM opcao_item;",
     "DELETE FROM item_treino;",
