@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /*
  * Duas partes:
@@ -74,7 +74,7 @@ export const itemTreino = sqliteTable(
   (t) => [index("item_treino_treino_idx").on(t.treinoId)],
 );
 
-/** Variações aceitas por um item. Exatamente uma é a padrão. */
+/** Variações aceitas por um item. Exatamente uma é a padrão; o banco garante no máximo uma. */
 export const opcaoItem = sqliteTable(
   "opcao_item",
   {
@@ -86,7 +86,12 @@ export const opcaoItem = sqliteTable(
       .references(() => exercicio.id),
     padrao: integer("padrao", { mode: "boolean" }).notNull().default(false),
   },
-  (t) => [primaryKey({ columns: [t.itemId, t.exercicioId] })],
+  (t) => [
+    primaryKey({ columns: [t.itemId, t.exercicioId] }),
+    uniqueIndex("opcao_item_padrao_unq")
+      .on(t.itemId)
+      .where(sql`${t.padrao} = 1`),
+  ],
 );
 
 export const sessao = sqliteTable(
@@ -101,10 +106,22 @@ export const sessao = sqliteTable(
       .references(() => treino.id),
     /** YYYY-MM-DD no fuso do usuário. */
     data: text("data").notNull(),
+    /**
+     * Data e hora em UTC, no formato de CURRENT_TIMESTAMP. Nula enquanto o treino está aberto.
+     * A última sessão de um exercício (sugestão, pré-preenchimento e histórico) considera
+     * só as finalizadas.
+     */
+    finalizadaEm: text("finalizada_em"),
     observacao: text("observacao"),
     criadoEm: text("criado_em").notNull().default(sql`(CURRENT_TIMESTAMP)`),
   },
-  (t) => [index("sessao_usuario_data_idx").on(t.usuarioId, t.data)],
+  (t) => [
+    index("sessao_usuario_data_idx").on(t.usuarioId, t.data),
+    /** No máximo uma sessão aberta por usuário. */
+    uniqueIndex("sessao_aberta_unq")
+      .on(t.usuarioId)
+      .where(sql`${t.finalizadaEm} is null`),
+  ],
 );
 
 export const serie = sqliteTable(
@@ -130,6 +147,17 @@ export const serie = sqliteTable(
     rir: integer("rir").notNull(),
   },
   (t) => [
+    /*
+     * Impede gravar a mesma série duas vezes. No SQLite, NULL não conflita com NULL em
+     * índice único, por isso o lado nulo vira '-'. É um CASE e não coalesce(lado, '-')
+     * porque o drizzle-kit 0.31 corta a expressão na vírgula e gera SQL inválido.
+     */
+    uniqueIndex("serie_unq").on(
+      t.sessaoId,
+      t.itemId,
+      t.numero,
+      sql`(case when ${t.lado} is null then '-' else ${t.lado} end)`,
+    ),
     index("serie_sessao_idx").on(t.sessaoId),
     index("serie_exercicio_idx").on(t.exercicioId, t.sessaoId),
   ],

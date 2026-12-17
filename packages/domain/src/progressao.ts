@@ -46,6 +46,12 @@ export function houveProgressao(
  * RIR acima do máximo não bloqueia: chegar ao topo da faixa com folga sobrando
  * é motivo a mais para subir. RIR abaixo do mínimo bloqueia, porque a série
  * foi mais dura do que o plano pede.
+ *
+ * @param ultimaSessao Séries da última sessão finalizada do exercício. Uma sessão
+ * em andamento não conta.
+ * @param semana Semana do ciclo na data da última sessão, não a de hoje: a série é
+ * avaliada com o RIR alvo que valia quando foi feita. Calcule com `semanaDoCiclo`,
+ * usando a `data_inicio` do ciclo daquela sessão, que pode não ser o ciclo atual.
  */
 export function sugerirCarga(
   meta: MetaItem,

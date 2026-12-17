@@ -1,3 +1,4 @@
+import { paraDiaUtc } from "./datas";
 import type { FaixaRir, MetaItem } from "./tipos";
 
 /** Semanas iniciais do ciclo em que o RIR alvo é mais conservador. */
@@ -5,12 +6,6 @@ export const SEMANAS_ADAPTACAO = 2;
 export const RIR_ADAPTACAO: FaixaRir = { min: 2, max: 3 };
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
-
-function paraDiaUtc(data: string): number {
-  const [ano, mes, dia] = data.split("-").map(Number);
-  if (!ano || !mes || !dia) throw new Error(`Data inválida: ${data}`);
-  return Date.UTC(ano, mes - 1, dia);
-}
 
 /**
  * Semana do ciclo (começando em 1) para uma data.

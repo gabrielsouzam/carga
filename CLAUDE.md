@@ -51,7 +51,13 @@ Cada item do plano tem séries, faixa de repetições, RIR alvo (repetições em
 
 Semana do ciclo: conta a partir da `data_inicio` do ciclo. Nas semanas 1 e 2 o RIR alvo de todos os itens é 2 a 3 (fase de adaptação).
 
+"Hoje" é sempre a data no fuso do usuário: use `dataLocal(new Date())` e, para achar o treino do dia, `diaDaSemana`. Não use `getDay()` nem a data UTC do Worker.
+
+Uma sessão está em andamento enquanto `finalizada_em` for nula. A última sessão de um exercício, usada na sugestão, no pré-preenchimento e no histórico, considera só sessões finalizadas.
+
 Dupla progressão, implementada em `sugerirCarga`. A sugestão de mudar a carga aparece quando a última sessão daquele exercício teve todas as séries planejadas (nos dois lados, se for por lado), todas com a mesma carga, todas no topo da faixa de repetições e nenhuma com RIR abaixo do mínimo do alvo. RIR acima do máximo não bloqueia. A nova carga é a atual mais o incremento do exercício.
+
+A sugestão é avaliada com o RIR alvo da semana em que a última sessão foi feita, não da semana de hoje. O parâmetro `semana` de `sugerirCarga` é `semanaDoCiclo` na data dessa sessão, com a `data_inicio` do ciclo a que ela pertence (pode ser um ciclo anterior ao atual).
 
 Tipos de carga:
 
@@ -71,7 +77,11 @@ Schema em `packages/db/src/schema.ts`. As tabelas `ciclo`, `treino`, `item_trein
 
 Quando o plano mudar (troca de exercícios a cada 8 a 12 semanas), crie um ciclo novo em vez de editar o antigo, para o histórico continuar apontando para os itens que existiam na época.
 
-Datas são texto `YYYY-MM-DD` no fuso do usuário (America/Fortaleza). A sugestão de carga não é salva: é calculada ao abrir o treino.
+Datas são texto `YYYY-MM-DD` no fuso do usuário (America/Fortaleza). Os instantes `criado_em` e `finalizada_em` são texto em UTC, no formato de `CURRENT_TIMESTAMP`. A sugestão de carga não é salva: é calculada ao abrir o treino.
+
+Garantias por índice único: no máximo uma sessão aberta por usuário (`sessao_aberta_unq`), uma série por sessão, item, número e lado, inclusive com lado nulo (`serie_unq`), e no máximo uma opção padrão por item (`opcao_item_padrao_unq`).
+
+Em índice de expressão no schema, evite vírgula: o drizzle-kit 0.31 corta a expressão nela e gera SQL inválido. Por isso `serie_unq` usa `case when` em vez de `coalesce`.
 
 Toda consulta de sessão e série filtra por `usuario_id`.
 

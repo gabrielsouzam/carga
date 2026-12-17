@@ -85,6 +85,30 @@ describe("sugerirCarga", () => {
     expect(sugerirCarga(meta, halter, ultima, 1)).toBeNull();
   });
 
+  describe("na virada da semana 2 para a 3, avalia com a semana da última sessão", () => {
+    const inicio = "2026-12-14";
+    const semanaDaSessao = semanaDoCiclo(inicio, "2026-12-27");
+    const semanaDeHoje = semanaDoCiclo(inicio, "2026-12-28");
+
+    it("as datas caem nas semanas 2 e 3", () => {
+      expect([semanaDaSessao, semanaDeHoje]).toEqual([2, 3]);
+    });
+
+    it("RIR 2 na semana 2 está dentro do alvo, mesmo que o item peça mais a partir da 3", () => {
+      const metaFolgada: MetaItem = { ...meta, rirMin: 3, rirMax: 4 };
+      const ultima = [s(22, 12, 2), s(22, 12, 2), s(22, 12, 2)];
+      expect(sugerirCarga(metaFolgada, halter, ultima, semanaDaSessao)?.novaCarga).toBe(24);
+      // Com a semana de hoje o resultado seria outro.
+      expect(sugerirCarga(metaFolgada, halter, ultima, semanaDeHoje)).toBeNull();
+    });
+
+    it("RIR 1 na semana 2 está abaixo do alvo, mesmo que o item aceite 1 a partir da 3", () => {
+      const ultima = [s(22, 12, 1), s(22, 12, 1), s(22, 12, 1)];
+      expect(sugerirCarga(meta, halter, ultima, semanaDaSessao)).toBeNull();
+      expect(sugerirCarga(meta, halter, ultima, semanaDeHoje)?.novaCarga).toBe(24);
+    });
+  });
+
   it("na carga assistida sugere diminuir a assistência", () => {
     const ultima = [s(25, 12, 2), s(25, 12, 1), s(25, 12, 1)];
     expect(sugerirCarga(meta, graviton, ultima, SEMANA_NORMAL)).toEqual({
