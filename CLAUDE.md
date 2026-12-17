@@ -26,7 +26,7 @@ Frontend e API ficam no mesmo Worker de propósito: um deploy, um domínio e uma
 Rode da raiz, com pnpm.
 
 - `pnpm dev` sobe o app com Vite e o runtime do Worker.
-- `pnpm test` roda os testes (`packages/domain` e `packages/db`).
+- `pnpm test` roda os testes (`packages/domain`, `packages/db` e `apps/app`).
 - `pnpm typecheck` checa os tipos dos três pacotes.
 - `pnpm build` gera o build do app.
 - `pnpm --filter @carga/db generate` gera uma migração nova a partir do schema.
@@ -39,7 +39,7 @@ Antes de dar uma tarefa por concluída, rode `pnpm typecheck` e `pnpm test`.
 
 ## Stack e versões
 
-pnpm 10, Turborepo 2, TypeScript 5.9, React 19, Vite 7, `@cloudflare/vite-plugin` 1.x, Wrangler 4, Hono 4, Drizzle ORM 0.45, Vitest 4. São as versões do template oficial `vite-react-template` da Cloudflare. Já existem majors mais novos (Vite 8, Hono 5, plugin da Cloudflare 2, TypeScript 7), mas o plugin 2 troca o `wrangler.json` por outro formato de configuração. Não atualize majors sem pedir.
+pnpm 10, Turborepo 2, TypeScript 5.9, React 19, Vite 7, `@cloudflare/vite-plugin` 1.x, Wrangler 4, Hono 4, jose 6, Drizzle ORM 0.45, Vitest 4. A base são as versões do template oficial `vite-react-template` da Cloudflare. Já existem majors mais novos (Vite 8, Hono 5, plugin da Cloudflare 2, TypeScript 7), mas o plugin 2 troca o `wrangler.json` por outro formato de configuração. Não atualize majors sem pedir.
 
 ## Regras de domínio
 
@@ -89,7 +89,15 @@ Fluxo de migração: altere o schema, rode `pnpm --filter @carga/db generate --n
 
 ## Autenticação
 
-O Worker fica atrás do Cloudflare Access (login por código no e-mail). O Access manda o JWT no cabeçalho `Cf-Access-Jwt-Assertion`. A API deve validar esse JWT com as chaves públicas do time no Access e usar o e-mail dele para achar o `usuario`. Não confie só no cabeçalho de e-mail sem validar o token. Em desenvolvimento local não existe Access, então use um e-mail fixo vindo de `.dev.vars`.
+O Worker fica atrás do Cloudflare Access (login por código no e-mail). O Access manda o JWT no cabeçalho `Cf-Access-Jwt-Assertion`. A API deve validar esse JWT com as chaves públicas do time no Access e usar o e-mail dele para achar o `usuario`. Não confie só no cabeçalho de e-mail sem validar o token. Em desenvolvimento local não existe Access, então o e-mail vem fixo de `DEV_EMAIL`, no `.dev.vars`.
+
+O código fica em `apps/app/src/worker/auth/`: `config.ts` (funções puras), `token.ts` (validação com `jose`) e `middleware.ts`. O domínio do time e o AUD são `ACCESS_TEAM_DOMAIN` e `ACCESS_AUD`, em `vars` do `wrangler.json`.
+
+- Só `/api/saude` é aberta. Em `src/worker/index.ts`, registre rotas novas depois do `.use(autenticar())`. Nelas, o usuário é `c.get("usuarioId")`.
+- 401: token ausente, inválido ou sem e-mail, ou configuração do Access incompleta. 403: e-mail sem usuário, ou com mais de um.
+- Se houver token, ele é sempre validado. Token inválido nunca cai no `DEV_EMAIL`.
+- O `DEV_EMAIL` só vale quando a constante `__ATALHO_DEV__`, definida no `vite.config.ts`, é verdadeira. Ela é `command === "serve"`, então todo build a fixa em `false`. Não troque por variável de ambiente nem por `import.meta.env.DEV`, que depende de `NODE_ENV`. Por isso `pnpm --filter @carga/app preview` responde 401.
+- E-mails são gravados em minúsculas pelo seed e comparados em minúsculas.
 
 ## Escopo
 
@@ -112,6 +120,7 @@ Siga o protótipo. Tema escuro, uma cor de destaque só, números com algarismos
 
 ## Pendências conhecidas
 
-- `database_id` no `wrangler.json` ainda é um placeholder.
+- `database_id`, `ACCESS_TEAM_DOMAIN` e `ACCESS_AUD` no `wrangler.json` ainda são placeholders. Sem os dois últimos, a API publicada responde 401.
+- A validação ainda não foi testada com um token real do Access.
 - O manifest do PWA está sem ícones.
 - Os incrementos em `plano.ts` são palpites por tipo de equipamento e precisam ser conferidos na academia.

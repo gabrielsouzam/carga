@@ -133,6 +133,10 @@ describe("lerConfigSeed", () => {
     expect(lerConfigSeed(env)).toEqual(config);
   });
 
+  it("grava o e-mail em minúsculas e sem espaços", () => {
+    expect(lerConfigSeed({ ...env, SEED_EMAIL: " Dev@Local.Test " }).email).toBe("dev@local.test");
+  });
+
   it("lista as variáveis que faltam", () => {
     expect(() => lerConfigSeed({})).toThrow(/SEED_EMAIL, SEED_NOME, SEED_DATA_INICIO/);
     expect(() => lerConfigSeed({ ...env, SEED_NOME: "  " })).toThrow(/Faltam variáveis de ambiente: SEED_NOME\./);

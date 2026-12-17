@@ -1,0 +1,3 @@
+# Copie para .dev.vars (fora do git). Só vale no `pnpm dev`, onde não existe Cloudflare Access.
+# Use o mesmo e-mail do seed local (SEED_EMAIL).
+DEV_EMAIL=dev@local.test

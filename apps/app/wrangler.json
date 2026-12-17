@@ -13,6 +13,10 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "PREENCHER_COM_O_DOMINIO_DO_TIME",
+    "ACCESS_AUD": "PREENCHER_COM_O_AUD_DA_APLICACAO"
+  },
   "d1_databases": [
     {
       "binding": "DB",

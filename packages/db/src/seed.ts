@@ -26,7 +26,7 @@ export function lerConfigSeed(env: Record<string, string | undefined>): ConfigSe
   if (!dataValida(dataInicio)) {
     throw new Error(`SEED_DATA_INICIO deve ser uma data válida no formato YYYY-MM-DD. Recebido: "${dataInicio}".`);
   }
-  return { email: env.SEED_EMAIL!.trim(), nome: env.SEED_NOME!.trim(), dataInicio };
+  return { email: env.SEED_EMAIL!.trim().toLowerCase(), nome: env.SEED_NOME!.trim(), dataInicio };
 }
 
 function dataValida(s: string): boolean {
