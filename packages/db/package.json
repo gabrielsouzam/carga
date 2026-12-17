@@ -1,0 +1,21 @@
+{
+  "name": "@carga/db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./plano": "./src/plano.ts"
+  },
+  "scripts": {
+    "generate": "drizzle-kit generate",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4"
+  },
+  "devDependencies": {
+    "@carga/domain": "workspace:*",
+    "drizzle-kit": "0.31.11",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,106 @@
+# Carga
+
+App pessoal para registrar treinos de musculação na academia e decidir quando aumentar a carga. Roda como PWA no celular, aberto pela tela inicial. Hoje tem um usuário só (Gabriel); a namorada dele pode entrar no futuro, por isso o modelo já tem `usuario_id`.
+
+Toda a interface é em português do Brasil, com vírgula decimal e quilos (62,5 kg). Os nomes no código de domínio e no banco também são em português, para bater com o vocabulário do plano de treino.
+
+Protótipo de referência (Claude Design): https://claude.ai/artifact/5ahLFfHmRTLhuaMhFAZfBe
+
+## Estrutura
+
+```
+apps/app/          React + Vite (frontend) e Hono (API) num único Worker da Cloudflare
+  src/react-app/   telas
+  src/worker/      API em /api/*
+  wrangler.json    Worker, assets e binding do D1
+packages/domain/   regras de negócio em TypeScript puro, sem Cloudflare nem React, com testes
+packages/db/       schema Drizzle, migrações do D1 e o plano inicial (src/plano.ts)
+```
+
+Os pacotes internos exportam o TypeScript direto do código-fonte (`exports` apontando para `src/index.ts`) e não têm etapa de build. Quem compila é o Vite do app.
+
+Frontend e API ficam no mesmo Worker de propósito: um deploy, um domínio e uma regra do Cloudflare Access. Não separe em dois apps.
+
+## Comandos
+
+Rode da raiz, com pnpm.
+
+- `pnpm dev` sobe o app com Vite e o runtime do Worker.
+- `pnpm test` roda os testes (hoje só no `packages/domain`).
+- `pnpm typecheck` checa os tipos dos três pacotes.
+- `pnpm build` gera o build do app.
+- `pnpm --filter @carga/db generate` gera uma migração nova a partir do schema.
+- `pnpm --filter @carga/app db:migrate:local` aplica as migrações no D1 local.
+- `pnpm --filter @carga/app cf-typegen` regenera `worker-configuration.d.ts` (o tipo `Env`). Rode depois de mudar o `wrangler.json`.
+
+Antes de dar uma tarefa por concluída, rode `pnpm typecheck` e `pnpm test`.
+
+## Stack e versões
+
+pnpm 10, Turborepo 2, TypeScript 5.9, React 19, Vite 7, `@cloudflare/vite-plugin` 1.x, Wrangler 4, Hono 4, Drizzle ORM 0.45, Vitest 4. São as versões do template oficial `vite-react-template` da Cloudflare. Já existem majors mais novos (Vite 8, Hono 5, plugin da Cloudflare 2, TypeScript 7), mas o plugin 2 troca o `wrangler.json` por outro formato de configuração. Não atualize majors sem pedir.
+
+## Regras de domínio
+
+Ficam em `packages/domain` e têm teste. Qualquer mudança de regra começa por um teste nesse pacote.
+
+O plano tem 4 treinos por semana: Inferior A (segunda), Superior A (terça), Superior B (sexta) e Inferior B (sábado). Quarta tem corrida, quinta tem futebol e domingo é descanso. Esses dois não entram no MVP.
+
+Cada item do plano tem séries, faixa de repetições, RIR alvo (repetições em reserva) e descanso. Um item pode aceitar variações (agachamento livre ou hack). A progressão é sempre calculada por exercício, ou seja, por variação: o histórico do hack não se mistura com o do agachamento livre. Um exercício que aparece em dois treinos (a mesa flexora sentada, na segunda e no sábado) tem um histórico só.
+
+Semana do ciclo: conta a partir da `data_inicio` do ciclo. Nas semanas 1 e 2 o RIR alvo de todos os itens é 2 a 3 (fase de adaptação).
+
+Dupla progressão, implementada em `sugerirCarga`. A sugestão de mudar a carga aparece quando a última sessão daquele exercício teve todas as séries planejadas (nos dois lados, se for por lado), todas com a mesma carga, todas no topo da faixa de repetições e nenhuma com RIR abaixo do mínimo do alvo. RIR acima do máximo não bloqueia. A nova carga é a atual mais o incremento do exercício.
+
+Tipos de carga:
+
+- `normal`, em que progredir é subir a carga.
+- `assistida`, como a barra fixa no graviton. A carga é a assistência e progredir é diminuir.
+- `corporal`, como a elevação de pernas. A carga é o peso extra, começa em 0 e aparece como "corpo" quando for 0.
+
+Exercícios por lado (búlgaro, elevação lateral no cabo) registram cada série duas vezes, uma com `lado = 'E'` e outra com `lado = 'D'`.
+
+A carga que representa uma sessão no histórico é a menor carga entre as séries; na carga assistida é a maior assistência (`cargaDaSessao`).
+
+O usuário pode finalizar um treino com séries faltando. Nesse caso a tela avisa antes, e a sessão incompleta não gera sugestão de aumento.
+
+## Banco (D1 + Drizzle)
+
+Schema em `packages/db/src/schema.ts`. As tabelas `ciclo`, `treino`, `item_treino`, `exercicio` e `opcao_item` guardam o plano, o que deveria ser feito. As tabelas `sessao` e `serie` guardam o registro, o que foi feito.
+
+Quando o plano mudar (troca de exercícios a cada 8 a 12 semanas), crie um ciclo novo em vez de editar o antigo, para o histórico continuar apontando para os itens que existiam na época.
+
+Datas são texto `YYYY-MM-DD` no fuso do usuário (America/Fortaleza). A sugestão de carga não é salva: é calculada ao abrir o treino.
+
+Toda consulta de sessão e série filtra por `usuario_id`.
+
+Fluxo de migração: altere o schema, rode `pnpm --filter @carga/db generate --name <descricao>` e depois `db:migrate:local`. O Wrangler lê as migrações de `packages/db/migrations` pelo `migrations_dir` do `wrangler.json`.
+
+## Autenticação
+
+O Worker fica atrás do Cloudflare Access (login por código no e-mail). O Access manda o JWT no cabeçalho `Cf-Access-Jwt-Assertion`. A API deve validar esse JWT com as chaves públicas do time no Access e usar o e-mail dele para achar o `usuario`. Não confie só no cabeçalho de e-mail sem validar o token. Em desenvolvimento local não existe Access, então use um e-mail fixo vindo de `.dev.vars`.
+
+## Escopo
+
+MVP, nesta ordem:
+
+1. Plano pré-carregado a partir de `packages/db/src/plano.ts`, via seed.
+2. Tela Hoje, com o treino do dia pelo dia da semana e a opção de escolher outro.
+3. Tela Treino, com a lista de exercícios, a meta, a última vez e a sugestão de carga.
+4. Tela Registro de série: carga, repetições, RIR e variação, pré-preenchidos com a última vez daquela variação, confirmados com um toque.
+5. Histórico por exercício e por variação.
+6. Observação da sessão.
+
+Versão 2: registro de corrida e futebol (lançado depois, com data editável), volume semanal por músculo (série direta vale 1, indireta 0,5), avisos de deload (a cada 6 a 8 semanas ou carga caindo 2 semanas seguidas), dobras e circunferências, gráficos.
+
+Fora do escopo: cronômetro de descanso, modo offline, cadastro de usuários pela interface, integração com Strava, nutrição, editor de planos.
+
+## Interface
+
+Siga o protótipo. Tema escuro, uma cor de destaque só, números com algarismos tabulares, áreas de toque de no mínimo 48 px e ações principais na metade de baixo da tela. Os tokens de cor estão em `apps/app/src/react-app/index.css`. Evite grade de cards, gradientes, sombras decorativas e frases motivacionais.
+
+## Pendências conhecidas
+
+- `database_id` no `wrangler.json` ainda é um placeholder.
+- O manifest do PWA está sem ícones.
+- Os incrementos em `plano.ts` são palpites por tipo de equipamento e precisam ser conferidos na academia.
+- Falta o script de seed que transforma `plano.ts` em inserts no D1.

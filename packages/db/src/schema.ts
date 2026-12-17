@@ -1,0 +1,136 @@
+import { sql } from "drizzle-orm";
+import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+/*
+ * Duas partes:
+ * - plano (ciclo, treino, item_treino, exercicio, opcao_item): o que deveria ser feito;
+ * - registro (sessao, serie): o que foi feito.
+ * Um ciclo novo é criado quando o plano muda, para o histórico continuar apontando
+ * para os itens que existiam na época.
+ */
+
+export const usuario = sqliteTable("usuario", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  email: text("email").notNull().unique(),
+  nome: text("nome").notNull(),
+  criadoEm: text("criado_em").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const ciclo = sqliteTable(
+  "ciclo",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    usuarioId: integer("usuario_id")
+      .notNull()
+      .references(() => usuario.id),
+    /** YYYY-MM-DD. Define a semana do ciclo e a fase de adaptação. */
+    dataInicio: text("data_inicio").notNull(),
+    dataFim: text("data_fim"),
+    observacao: text("observacao"),
+  },
+  (t) => [index("ciclo_usuario_idx").on(t.usuarioId)],
+);
+
+export const treino = sqliteTable("treino", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  cicloId: integer("ciclo_id")
+    .notNull()
+    .references(() => ciclo.id),
+  nome: text("nome").notNull(),
+  /** 0 = domingo ... 6 = sábado, como Date.getDay(). */
+  diaSemana: integer("dia_semana").notNull(),
+});
+
+/** Movimento concreto, como "Agachamento livre" ou "Agachamento no hack". */
+export const exercicio = sqliteTable("exercicio", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  nome: text("nome").notNull().unique(),
+  tipoCarga: text("tipo_carga", { enum: ["normal", "assistida", "corporal"] })
+    .notNull()
+    .default("normal"),
+  porLado: integer("por_lado", { mode: "boolean" }).notNull().default(false),
+  /** Menor salto de carga do equipamento, em kg. */
+  incremento: real("incremento").notNull(),
+});
+
+/** A vaga dentro do treino: "exercício 1 do Inferior A, 3 × 6 a 10". */
+export const itemTreino = sqliteTable(
+  "item_treino",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    treinoId: integer("treino_id")
+      .notNull()
+      .references(() => treino.id),
+    ordem: integer("ordem").notNull(),
+    series: integer("series").notNull(),
+    repsMin: integer("reps_min").notNull(),
+    repsMax: integer("reps_max").notNull(),
+    rirMin: integer("rir_min").notNull(),
+    rirMax: integer("rir_max").notNull(),
+    descansoMinSeg: integer("descanso_min_seg").notNull(),
+    descansoMaxSeg: integer("descanso_max_seg").notNull(),
+    observacao: text("observacao"),
+  },
+  (t) => [index("item_treino_treino_idx").on(t.treinoId)],
+);
+
+/** Variações aceitas por um item. Exatamente uma é a padrão. */
+export const opcaoItem = sqliteTable(
+  "opcao_item",
+  {
+    itemId: integer("item_id")
+      .notNull()
+      .references(() => itemTreino.id),
+    exercicioId: integer("exercicio_id")
+      .notNull()
+      .references(() => exercicio.id),
+    padrao: integer("padrao", { mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.exercicioId] })],
+);
+
+export const sessao = sqliteTable(
+  "sessao",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    usuarioId: integer("usuario_id")
+      .notNull()
+      .references(() => usuario.id),
+    treinoId: integer("treino_id")
+      .notNull()
+      .references(() => treino.id),
+    /** YYYY-MM-DD no fuso do usuário. */
+    data: text("data").notNull(),
+    observacao: text("observacao"),
+    criadoEm: text("criado_em").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [index("sessao_usuario_data_idx").on(t.usuarioId, t.data)],
+);
+
+export const serie = sqliteTable(
+  "serie",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    sessaoId: integer("sessao_id")
+      .notNull()
+      .references(() => sessao.id, { onDelete: "cascade" }),
+    itemId: integer("item_id")
+      .notNull()
+      .references(() => itemTreino.id),
+    /** A variação feita. A progressão é calculada por exercício, não por item. */
+    exercicioId: integer("exercicio_id")
+      .notNull()
+      .references(() => exercicio.id),
+    numero: integer("numero").notNull(),
+    /** Só em exercícios por lado. */
+    lado: text("lado", { enum: ["E", "D"] }),
+    /** kg; na carga assistida é a assistência; no peso do corpo é o peso extra. */
+    carga: real("carga").notNull(),
+    reps: integer("reps").notNull(),
+    rir: integer("rir").notNull(),
+  },
+  (t) => [
+    index("serie_sessao_idx").on(t.sessaoId),
+    index("serie_exercicio_idx").on(t.exercicioId, t.sessaoId),
+  ],
+);

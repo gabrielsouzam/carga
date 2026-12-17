@@ -1,0 +1,11 @@
+{
+  "name": "Carga",
+  "short_name": "Carga",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#121110",
+  "theme_color": "#121110",
+  "icons": []
+}

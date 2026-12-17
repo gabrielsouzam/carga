@@ -1,0 +1,19 @@
+{
+  "name": "carga",
+  "private": true,
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev --filter=@carga/app",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "deploy": "turbo run deploy --filter=@carga/app"
+  },
+  "devDependencies": {
+    "turbo": "2.11.17",
+    "typescript": "5.9.3"
+  }
+}
