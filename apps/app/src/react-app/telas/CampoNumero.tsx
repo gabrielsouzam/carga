@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type Campo, lerNumero } from "../estado-registro";
+import { type Campo, avisoNumero, lerNumero } from "../estado-registro";
 import { formatarNumero } from "../formatar";
 import { IconeMais, IconeMenos } from "./icones";
 
@@ -15,6 +15,8 @@ type Props = {
   setDigitando: (sim: boolean) => void;
   mudar: (valor: number | null) => void;
   passo: (dir: 1 | -1) => void;
+  /** Valor digitado recusado por estar fora da faixa ("RIR vai de 0 a 5"). */
+  avisar: (mensagem: string) => void;
 };
 
 /** Campo com − e +; tocar no número abre a digitação, que aceita vírgula. */
@@ -28,8 +30,10 @@ export function CampoNumero(p: Props) {
 
   function fechar() {
     const n = lerNumero(rascunho, p.campo);
-    // Texto inválido não apaga o valor anterior; texto vazio limpa o campo.
-    if (n !== null || rascunho.trim() === "") p.mudar(n);
+    const aviso = avisoNumero(rascunho, p.campo);
+    // Texto inválido ou fora da faixa não apaga o valor anterior; texto vazio limpa o campo.
+    if (aviso) p.avisar(aviso);
+    else if (n !== null || rascunho.trim() === "") p.mudar(n);
     p.setDigitando(false);
   }
 

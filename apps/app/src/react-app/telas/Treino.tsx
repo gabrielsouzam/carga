@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import type { RespostaFinalizar, RespostaTreino } from "../../worker/api/tipos";
+import type { RespostaFinalizar, RespostaObservacao, RespostaTreino } from "../../worker/api/tipos";
 import { pedir } from "../api";
 import type { Rascunhos } from "../estado-registro";
 import {
   type Escolhas,
+  comObservacao,
   comSerie,
+  observacaoMudou,
   progressoItem,
   resumoSessao,
   semSerie,
@@ -15,6 +17,7 @@ import {
   variacaoDoItem,
 } from "../estado-treino";
 import { BotaoVoltar } from "./BotaoVoltar";
+import { Historico } from "./Historico";
 import { IconeCheck, IconeDescer, IconeSubir } from "./icones";
 import { Registro } from "./Registro";
 
@@ -33,6 +36,11 @@ export function Treino({ treinoId, voltar }: Props) {
   const [itemAberto, setItemAberto] = useState<number | null>(null);
   const [confirmandoFim, setConfirmandoFim] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  const [historico, setHistorico] = useState<{ itemId: number; exercicioId: number } | null>(null);
+  // Texto do campo de observação; null enquanto não foi editado (mostra o gravado).
+  const [obsTexto, setObsTexto] = useState<string | null>(null);
+  const [erroObs, setErroObs] = useState<string | null>(null);
+  const [editandoObs, setEditandoObs] = useState(false);
 
   const carregar = useCallback(async () => {
     const r = await pedir<RespostaTreino>("GET", `/treinos/${treinoId}`);
@@ -71,6 +79,11 @@ export function Treino({ treinoId, voltar }: Props) {
   const series = sessao?.series ?? [];
   const indiceAberto = treino.itens.findIndex((i) => i.id === itemAberto);
 
+  const itemHistorico = historico && treino.itens.find((i) => i.id === historico.itemId);
+  if (itemHistorico) {
+    return <Historico item={itemHistorico} exercicioId={historico.exercicioId} voltar={() => setHistorico(null)} />;
+  }
+
   if (sessao && indiceAberto >= 0) {
     const item = treino.itens[indiceAberto]!;
     const ultimo = indiceAberto === treino.itens.length - 1;
@@ -91,6 +104,7 @@ export function Treino({ treinoId, voltar }: Props) {
         voltar={() => setItemAberto(null)}
         proximo={() => setItemAberto(ultimo ? null : treino.itens[indiceAberto + 1]!.id)}
         ultimo={ultimo}
+        verHistorico={(exercicioId) => setHistorico({ itemId: item.id, exercicioId })}
       />
     );
   }
@@ -98,9 +112,33 @@ export function Treino({ treinoId, voltar }: Props) {
   const resumo = resumoSessao(treino, escolhas);
   const faltam = resumo.planejadas - resumo.registradas;
 
+  /** A sessão cuja observação a tela mostra: a aberta, senão a finalizada hoje. */
+  const sessaoObs = sessao ?? treino.finalizadaHoje;
+  const obsSalva = sessaoObs?.observacao ?? null;
+  const obsCampo = obsTexto ?? obsSalva ?? "";
+
+  /** Grava a observação se mudou. false se a gravação falhou (o texto digitado fica). */
+  async function salvarObservacao(): Promise<boolean> {
+    if (!sessaoObs || obsTexto === null || !observacaoMudou(obsSalva, obsTexto)) return true;
+    setErroObs(null);
+    const r = await pedir<RespostaObservacao>("PATCH", `/sessoes/${sessaoObs.id}`, { observacao: obsTexto });
+    if (!r.ok) {
+      setErroObs(`Não foi possível salvar a observação. ${r.erro}`);
+      return false;
+    }
+    setTreino((t) => t && comObservacao(t, r.dados.id, r.dados.observacao));
+    return true;
+  }
+
   async function finalizar() {
     if (!sessao) return;
     setOcupado(true);
+    // Salva a observação antes, para não perder o texto; se falhar, não finaliza.
+    if (!(await salvarObservacao())) {
+      setOcupado(false);
+      setConfirmandoFim(false);
+      return;
+    }
     const r = await pedir<RespostaFinalizar>("POST", `/sessoes/${sessao.id}/finalizar`);
     setOcupado(false);
     if (r.ok) return voltar();
@@ -183,6 +221,12 @@ export function Treino({ treinoId, voltar }: Props) {
               <p className="secundario resumo">
                 {resumo.registradas} de {resumo.planejadas} séries registradas
               </p>
+              <CampoObservacao
+                texto={obsCampo}
+                mudar={setObsTexto}
+                aoSair={() => void salvarObservacao()}
+                erro={erroObs}
+              />
               <button
                 className="botao-contorno alto"
                 disabled={ocupado}
@@ -194,6 +238,79 @@ export function Treino({ treinoId, voltar }: Props) {
           )}
         </footer>
       )}
+
+      {!sessao && treino.finalizadaHoje && (
+        <footer className="rodape">
+          {editandoObs ? (
+            <>
+              <CampoObservacao texto={obsCampo} mudar={setObsTexto} erro={erroObs} />
+              <div className="par-botoes">
+                <button
+                  className="botao-contorno alto"
+                  onClick={() => {
+                    setObsTexto(null);
+                    setErroObs(null);
+                    setEditandoObs(false);
+                  }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  className="botao-principal"
+                  disabled={ocupado}
+                  onClick={async () => {
+                    setOcupado(true);
+                    const ok = await salvarObservacao();
+                    setOcupado(false);
+                    if (ok) {
+                      setObsTexto(null);
+                      setEditandoObs(false);
+                    }
+                  }}
+                >
+                  Salvar
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {obsSalva && (
+                <div className="observacao-lida">
+                  <p className="rotulo-observacao">Observação do treino</p>
+                  <p>{obsSalva}</p>
+                </div>
+              )}
+              <button className="botao-contorno alto" onClick={() => setEditandoObs(true)}>
+                {obsSalva ? "Editar observação" : "Adicionar observação"}
+              </button>
+            </>
+          )}
+        </footer>
+      )}
     </main>
+  );
+}
+
+function CampoObservacao(p: { texto: string; mudar: (t: string) => void; aoSair?: () => void; erro: string | null }) {
+  return (
+    <div className="observacao-treino">
+      <label htmlFor="observacao-treino" className="rotulo-observacao">
+        Observação do treino
+      </label>
+      <textarea
+        id="observacao-treino"
+        rows={2}
+        maxLength={1000}
+        placeholder="Ex.: Dormi mal. Na última série desci só até a paralela."
+        value={p.texto}
+        onChange={(e) => p.mudar(e.target.value)}
+        onBlur={p.aoSair}
+      />
+      {p.erro && (
+        <p className="erro" role="alert">
+          {p.erro}
+        </p>
+      )}
+    </div>
   );
 }

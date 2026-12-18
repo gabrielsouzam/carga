@@ -40,6 +40,8 @@ type Props = {
   voltar: () => void;
   proximo: () => void;
   ultimo: boolean;
+  /** Abre o histórico do item, na variação mostrada. */
+  verHistorico: (exercicioId: number) => void;
 };
 
 const CAMPOS: Campo[] = ["carga", "reps", "rir"];
@@ -78,6 +80,7 @@ export function Registro(p: Props) {
 
   function mudar(l: Linha, campo: Campo, valor: number | null) {
     p.setRascunhos({ ...p.rascunhos, [l.chave]: { ...l.valores, [campo]: valor } });
+    setErro(null);
   }
 
   function tocarPasso(l: Linha, campo: Campo, dir: 1 | -1) {
@@ -238,6 +241,7 @@ export function Registro(p: Props) {
                     setDigitando={(sim) => setDigitando(sim ? c : null)}
                     mudar={(n) => mudar(ativa, c, n)}
                     passo={(dir) => tocarPasso(ativa, c, dir)}
+                    avisar={setErro}
                   />
                 );
               })}
@@ -293,7 +297,7 @@ export function Registro(p: Props) {
           </>
         )}
         <div className="navegacao">
-          <button className="botao-link" disabled title="O histórico entra no próximo passo">
+          <button className="botao-link" onClick={() => p.verHistorico(op.exercicioId)}>
             Ver histórico
           </button>
           <button className={ativa ? "botao-contorno" : "botao-contorno destaque"} onClick={p.proximo}>

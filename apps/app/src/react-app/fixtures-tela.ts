@@ -1,4 +1,4 @@
-import type { ItemDoTreino, OpcaoDoItem, RespostaTreino, SerieFeita, SerieGravada } from "../worker/api/tipos";
+import type { EntradaHistorico, ItemDoTreino, OpcaoDoItem, RespostaTreino, SerieFeita, SerieGravada } from "../worker/api/tipos";
 
 /* Construtores de respostas da API para os testes das telas. */
 
@@ -57,6 +57,24 @@ export const treinoTela = (p: Partial<RespostaTreino> = {}): RespostaTreino => (
   diaSemana: 2,
   semana: 3,
   itens: [itemTela()],
-  sessaoAberta: { id: 9, data: "2026-12-29", faltam: 3, series: [] },
+  sessaoAberta: { id: 9, data: "2026-12-29", faltam: 3, series: [], observacao: null },
+  finalizadaHoje: null,
+  ...p,
+});
+
+export const entradaTela = (p: Partial<EntradaHistorico> = {}): EntradaHistorico => ({
+  sessaoId: 1,
+  data: "2026-12-14",
+  treinoNome: "Inferior A",
+  exercicioId: 10,
+  nome: "Agachamento livre",
+  nomeCurto: "Livre",
+  tipoCarga: "normal",
+  observacao: null,
+  series: [feita(1, 60, 10, 2)],
+  carga: 60,
+  subiu: false,
+  cargaAnterior: null,
+  emAndamento: false,
   ...p,
 });

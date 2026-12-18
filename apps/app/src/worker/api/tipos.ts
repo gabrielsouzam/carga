@@ -99,7 +99,15 @@ export interface RespostaTreino {
   semana: number;
   itens: ItemDoTreino[];
   /** A sessão aberta, se for deste treino. */
-  sessaoAberta: { id: number; data: string; faltam: number; series: SerieGravada[] } | null;
+  sessaoAberta: {
+    id: number;
+    data: string;
+    faltam: number;
+    series: SerieGravada[];
+    observacao: string | null;
+  } | null;
+  /** A última sessão finalizada deste treino com a data de hoje (modo só leitura). */
+  finalizadaHoje: { id: number; observacao: string | null } | null;
 }
 
 export interface RespostaSessao {
@@ -116,4 +124,37 @@ export interface RespostaFinalizar {
   id: number;
   finalizadaEm: string;
   faltam: number;
+}
+
+/** Uma sessão no histórico de um exercício (uma entrada por sessão e exercício). */
+export interface EntradaHistorico {
+  sessaoId: number;
+  /** Data local da sessão. */
+  data: string;
+  treinoNome: string;
+  exercicioId: number;
+  nome: string;
+  /** O nome inteiro quando o exercício não tem nome curto. */
+  nomeCurto: string;
+  tipoCarga: TipoCarga;
+  observacao: string | null;
+  /** Por número e lado (E antes de D). */
+  series: SerieFeita[];
+  /** cargaDaSessao. */
+  carga: number | null;
+  /** houveProgressao contra a sessão finalizada anterior do mesmo exercício. */
+  subiu: boolean;
+  /** cargaDaSessao da sessão finalizada anterior do mesmo exercício. */
+  cargaAnterior: number | null;
+  /** A sessão aberta: vem no topo e nunca serve de anterior. */
+  emAndamento: boolean;
+}
+
+export interface RespostaHistorico {
+  entradas: EntradaHistorico[];
+}
+
+export interface RespostaObservacao {
+  id: number;
+  observacao: string | null;
 }

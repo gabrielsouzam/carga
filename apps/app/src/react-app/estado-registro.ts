@@ -126,8 +126,9 @@ export function passo(campo: Campo, valor: number | null, dir: 1 | -1, ctx: Cont
 }
 
 /**
- * Número digitado, aceitando vírgula. Reps e RIR são inteiros; o RIR vai de 0 a 5.
- * null para vazio ou inválido.
+ * Número digitado, aceitando vírgula. Reps e RIR são inteiros; o RIR vai de 0 a 5 e um
+ * valor acima é recusado, não trocado por 5 (veja `avisoNumero`). null para vazio ou
+ * inválido.
  */
 export function lerNumero(texto: string, campo: Campo): number | null {
   const t = texto.trim().replace(",", ".");
@@ -135,7 +136,14 @@ export function lerNumero(texto: string, campo: Campo): number | null {
   const n = Number(t);
   if (campo === "carga") return arredondar(n);
   if (!Number.isInteger(n)) return null;
-  return campo === "rir" ? Math.min(RIR_MAXIMO, n) : n;
+  return campo === "rir" && n > RIR_MAXIMO ? null : n;
+}
+
+/** Mensagem para um valor digitado que `lerNumero` recusou por estar fora da faixa. */
+export function avisoNumero(texto: string, campo: Campo): string | null {
+  if (campo !== "rir") return null;
+  const t = texto.trim().replace(",", ".");
+  return /^\d+$/.test(t) && Number(t) > RIR_MAXIMO ? `RIR vai de 0 a ${RIR_MAXIMO}` : null;
 }
 
 /** Rótulo da coluna de carga: "kg", "Assist. kg" ou "Extra kg". */

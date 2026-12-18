@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aposConfirmar,
+  avisoNumero,
   chaveLinha,
   lerNumero,
   linhasRegistro,
@@ -161,7 +162,17 @@ describe("campos", () => {
     expect(lerNumero("", "carga")).toBeNull();
     expect(lerNumero("-2", "carga")).toBeNull();
     expect(lerNumero("abc", "carga")).toBeNull();
-    expect(lerNumero("7", "rir")).toBe(5);
+    expect(lerNumero("5", "rir")).toBe(5);
+    // Acima de 5 é recusado (o campo mantém o valor anterior), não trocado por 5.
+    expect(lerNumero("7", "rir")).toBeNull();
+  });
+
+  it("avisa quando o RIR digitado passa de 5", () => {
+    expect(avisoNumero("7", "rir")).toBe("RIR vai de 0 a 5");
+    expect(avisoNumero(" 12 ", "rir")).toBe("RIR vai de 0 a 5");
+    expect(avisoNumero("5", "rir")).toBeNull();
+    expect(avisoNumero("abc", "rir")).toBeNull();
+    expect(avisoNumero("7", "reps")).toBeNull();
   });
 
   it("rótulo da carga por tipo", () => {

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  comObservacao,
+  normalizarObservacao,
+  observacaoMudou,
   comSerie,
   progressoItem,
   resumoSessao,
@@ -116,6 +119,7 @@ describe("progresso", () => {
         data: "x",
         faltam: 0,
         series: [gravada(), gravada({ itemId: 2, exercicioId: 30, numero: 1, lado: "E" })],
+        observacao: null,
       },
     });
     expect(resumoSessao(treino, {})).toEqual({ registradas: 2, planejadas: 7 });
@@ -125,9 +129,33 @@ describe("progresso", () => {
 describe("estado local depois do servidor", () => {
   it("comSerie troca a vaga corrigida e semSerie tira a apagada", () => {
     const a = gravada({ id: 1, numero: 1, carga: 60 });
-    const t = treinoTela({ sessaoAberta: { id: 9, data: "x", faltam: 2, series: [a] } });
+    const t = treinoTela({ sessaoAberta: { id: 9, data: "x", faltam: 2, series: [a], observacao: null } });
     const corrigida = comSerie(t, { ...a, carga: 62.5 });
     expect(corrigida.sessaoAberta!.series).toEqual([{ ...a, carga: 62.5 }]);
     expect(semSerie(corrigida, 1).sessaoAberta!.series).toEqual([]);
+  });
+});
+
+describe("observação do treino", () => {
+  it("normaliza como o servidor: aparada, vazia vira null", () => {
+    expect(normalizarObservacao("  Dormi mal. ")).toBe("Dormi mal.");
+    expect(normalizarObservacao(" \n ")).toBeNull();
+  });
+
+  it("só muda se o texto normalizado for diferente do gravado", () => {
+    expect(observacaoMudou(null, "   ")).toBe(false);
+    expect(observacaoMudou("Dormi mal.", "Dormi mal. ")).toBe(false);
+    expect(observacaoMudou("Dormi mal.", "")).toBe(true);
+    expect(observacaoMudou(null, "Perna pesada")).toBe(true);
+  });
+});
+
+describe("comObservacao", () => {
+  it("atualiza só a sessão com o id gravado", () => {
+    const t = treinoTela({ finalizadaHoje: null });
+    expect(comObservacao(t, 9, "Dormi mal.").sessaoAberta?.observacao).toBe("Dormi mal.");
+    expect(comObservacao(t, 8, "x")).toEqual(t);
+    const lida = treinoTela({ sessaoAberta: null, finalizadaHoje: { id: 8, observacao: null } });
+    expect(comObservacao(lida, 8, "Perna pesada.").finalizadaHoje).toEqual({ id: 8, observacao: "Perna pesada." });
   });
 });

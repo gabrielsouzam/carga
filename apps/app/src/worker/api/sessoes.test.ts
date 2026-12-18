@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { item, opcao, serie } from "./fixtures";
 import { decidirAbertura, ehConflitoSessaoAberta, faltamNaSessao } from "./sessoes";
 
-const aberta = { id: 5, treinoId: 2, treinoNome: "Superior A", data: "2026-12-15", series: 3 };
+const aberta = { id: 5, treinoId: 2, treinoNome: "Superior A", data: "2026-12-15", series: 3, observacao: null };
 
 describe("decidirAbertura", () => {
   it("abre uma nova sem sessão aberta", () => {

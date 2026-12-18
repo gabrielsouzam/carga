@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  dataCurtaSemana,
   dataPorExtenso,
   formatarCarga,
   formatarNumero,
@@ -65,5 +66,13 @@ describe("quandoFoiFeito", () => {
     ["2026-11-30", "feito em 30 de nov"],
   ])("%s → %s", (data, texto) => {
     expect(quandoFoiFeito(data, hoje)).toBe(texto);
+  });
+});
+
+describe("dataCurtaSemana", () => {
+  it("dia da semana abreviado, dia e mês curto", () => {
+    expect(dataCurtaSemana("2026-12-14")).toBe("Seg, 14 dez");
+    expect(dataCurtaSemana("2026-12-19")).toBe("Sáb, 19 dez");
+    expect(dataCurtaSemana("2027-03-07")).toBe("Dom, 7 mar");
   });
 });

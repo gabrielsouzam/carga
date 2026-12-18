@@ -18,6 +18,7 @@ function montar(p: Partial<Parameters<typeof montarTreino>[0]> = {}) {
     itensUltimas: [],
     sessaoAberta: null,
     seriesAbertas: [],
+    finalizadaHoje: null,
     ...p,
   });
 }
@@ -63,7 +64,7 @@ describe("montarTreino", () => {
     const itemB = item({ id: 42, treinoId: 4, series: 3, repsMin: 10, repsMax: 12, rirMin: 0, rirMax: 1 });
     const inferiorA = { id: 1, nome: "Inferior A", diaSemana: 1 };
     const inferiorB = { id: 4, nome: "Inferior B", diaSemana: 6 };
-    // Sessão 5 na segunda 21/12 (semana 2, RIR alvo 2 a 3), aberto agora no sábado 2/1 (semana 3).
+    // Sessão 5 na segunda 28/12 (semana 3, RIR alvo do item, 0 a 1), aberto agora no sábado 2/1 (também semana 3).
     const ultimas = escolherUltimasSessoes([candidata({ exercicioId: 20, sessaoId: 5, data: "2026-12-28" })]);
     const noTopo = (itemId: number, n: number) =>
       Array.from({ length: n }, (_, i) => serie({ sessaoId: 5, itemId, exercicioId: 20, numero: i + 1, carga: 35, reps: 12, rir: 1 }));
@@ -151,12 +152,18 @@ describe("montarTreino", () => {
 
   it("traz a sessão aberta só se for deste treino, com as séries que faltam", () => {
     const seriesAbertas = [serie({ sessaoId: 9, numero: 1 })];
-    const deste = montar({ sessaoAberta: { id: 9, treinoId: 2, data: "2026-12-28" }, seriesAbertas });
-    expect(deste.sessaoAberta).toMatchObject({ id: 9, faltam: 2 });
+    const deste = montar({ sessaoAberta: { id: 9, treinoId: 2, data: "2026-12-28", observacao: "Dormi mal." }, seriesAbertas });
+    expect(deste.sessaoAberta).toMatchObject({ id: 9, faltam: 2, observacao: "Dormi mal." });
     expect(deste.sessaoAberta?.series).toHaveLength(1);
 
-    const deOutro = montar({ sessaoAberta: { id: 9, treinoId: 3, data: "2026-12-28" }, seriesAbertas });
+    const deOutro = montar({ sessaoAberta: { id: 9, treinoId: 3, data: "2026-12-28", observacao: null }, seriesAbertas });
     expect(deOutro.sessaoAberta).toBeNull();
+  });
+
+  it("traz a sessão finalizada hoje deste treino, com a observação", () => {
+    expect(montar().finalizadaHoje).toBeNull();
+    const r = montar({ finalizadaHoje: { id: 8, observacao: "Perna pesada." } });
+    expect(r.finalizadaHoje).toEqual({ id: 8, observacao: "Perna pesada." });
   });
 });
 
@@ -192,5 +199,16 @@ describe("montarHoje", () => {
     });
     expect(r.finalizadasHoje).toEqual([2]);
     expect(r.diasFeitos).toEqual(["2026-12-14", "2026-12-15"]);
+  });
+
+  it("a sessão aberta não leva a observação para a resposta de Hoje", () => {
+    const sessaoAberta = { id: 5, treinoId: 2, treinoNome: "Superior A", data: "2026-12-15", series: 3, observacao: "x" };
+    expect(montarHoje({ ...base, hoje: "2026-12-15", sessaoAberta }).sessaoAberta).toEqual({
+      id: 5,
+      treinoId: 2,
+      treinoNome: "Superior A",
+      data: "2026-12-15",
+      series: 3,
+    });
   });
 });

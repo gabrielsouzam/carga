@@ -1,6 +1,9 @@
 import type { LinhaCandidata } from "./linhas";
 
-function maisRecente(a: LinhaCandidata, b: LinhaCandidata): boolean {
+type Ordenavel = Pick<LinhaCandidata, "data" | "criadoEm" | "sessaoId">;
+
+/** Ordem das sessões de um usuário: data local, depois criado_em, depois id. */
+export function maisRecente(a: Ordenavel, b: Ordenavel): boolean {
   if (a.data !== b.data) return a.data > b.data;
   if (a.criadoEm !== b.criadoEm) return a.criadoEm > b.criadoEm;
   return a.sessaoId > b.sessaoId;

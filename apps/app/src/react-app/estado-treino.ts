@@ -140,3 +140,24 @@ export function semSerie(treino: RespostaTreino, serieId: number): RespostaTrein
   if (!aberta) return treino;
   return { ...treino, sessaoAberta: { ...aberta, series: aberta.series.filter((s) => s.id !== serieId) } };
 }
+
+/** Observação como o servidor grava: aparada, e vazia vira null. */
+export function normalizarObservacao(texto: string): string | null {
+  const t = texto.trim();
+  return t === "" ? null : t;
+}
+
+/** true quando o texto do campo, normalizado, é diferente do que está gravado. */
+export function observacaoMudou(salva: string | null, texto: string): boolean {
+  return normalizarObservacao(texto) !== salva;
+}
+
+/** A resposta do treino com a observação gravada na sessão (aberta ou finalizada hoje). */
+export function comObservacao(treino: RespostaTreino, sessaoId: number, observacao: string | null): RespostaTreino {
+  const { sessaoAberta: a, finalizadaHoje: f } = treino;
+  return {
+    ...treino,
+    sessaoAberta: a?.id === sessaoId ? { ...a, observacao } : a,
+    finalizadaHoje: f?.id === sessaoId ? { ...f, observacao } : f,
+  };
+}

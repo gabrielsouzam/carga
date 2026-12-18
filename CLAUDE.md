@@ -71,6 +71,8 @@ Exercícios por lado (búlgaro, elevação lateral no cabo) registram cada séri
 
 A carga que representa uma sessão no histórico é a menor carga entre as séries; na carga assistida é a maior assistência (`cargaDaSessao`).
 
+No histórico, `subiu` é `houveProgressao` da sessão contra a sessão finalizada anterior do mesmo exercício, ou seja, da mesma variação: o hack só compara com o hack. Na assistida, subir é diminuir a assistência. A sessão aberta aparece no topo, marcada como em andamento, sem `subiu`, e nunca serve de anterior.
+
 O usuário pode finalizar um treino com séries faltando. Nesse caso a tela avisa antes, e a sessão incompleta não gera sugestão de aumento. As séries planejadas de um item contam os dois lados nos exercícios por lado (`seriesPlanejadas`, `seriesQueFaltam`).
 
 ## Banco (D1 + Drizzle)
@@ -100,11 +102,13 @@ Fluxo de migração: altere o schema, rode `pnpm --filter @carga/db generate --n
 Rotas em `apps/app/src/worker/index.ts`, todas encadeadas em `criarApp()` depois do `.use(autenticar())`. `criarApp({ auth, repositorio, agora })` recebe dependências para os testes (`rotas.test.ts`, com repositório falso). O `default` é `criarApp()`.
 
 - `GET /api/hoje`: data local, semana do ciclo, adaptação, treino do dia (`null` na quarta, quinta e domingo), os 4 treinos com a última data, a sessão aberta (com `data`), `finalizadasHoje` e `diasFeitos` da semana de segunda a domingo.
-- `GET /api/treinos/:id`: itens em ordem com a meta (RIR alvo de hoje), as opções com `nomeCurto`, a última sessão, `cargaDaSessao` e `sugerirCarga` (avaliada com a meta do item da última sessão, buscado com `itensPorId` quando é de outro treino ou ciclo), e a sessão aberta se for deste treino (com `faltam`).
+- `GET /api/treinos/:id`: itens em ordem com a meta (RIR alvo de hoje), as opções com `nomeCurto`, a última sessão, `cargaDaSessao` e `sugerirCarga` (avaliada com a meta do item da última sessão, buscado com `itensPorId` quando é de outro treino ou ciclo), a sessão aberta se for deste treino (com `faltam` e `observacao`) e `finalizadaHoje` (`{ id, observacao }` da última sessão finalizada deste treino com a data de hoje, para o modo só leitura).
 - `POST /api/sessoes` `{ treinoId }`: 201 com a sessão nova; 200 se já houver uma aberta deste treino com a data de hoje; 409 `{ erro, sessaoAberta: { id, treinoId, treinoNome, data } }` se houver uma aberta de outro treino ou de outro dia (mesmo do mesmo treino). Nada é finalizado nem apagado automaticamente. Erro do `sessao_aberta_unq` também vira 409.
 - `PUT /api/sessoes/:id/series`: grava ou corrige uma série com upsert pela chave do `serie_unq`. 400 com mensagem em português para entrada inválida; 409 se o item já tem séries de outra variação nesta sessão (uma sessão não mistura variações no mesmo item; corrigir a própria vaga trocando a variação é permitido).
 - `DELETE /api/sessoes/:id/series/:serieId`: só com a sessão aberta.
 - `POST /api/sessoes/:id/finalizar`: grava `finalizada_em` e devolve `faltam`. Não bloqueia: o aviso é da tela.
+- `PATCH /api/sessoes/:id` `{ observacao }`: grava a observação da sessão, aberta ou finalizada (é só uma anotação). O texto é aparado, vazio vira `null`, mais de 1000 caracteres é 400.
+- `GET /api/historico?exercicios=10,11`: `{ entradas }`, uma por sessão e exercício, das sessões do usuário com séries desses exercícios, em qualquer treino e ciclo, da mais recente para a mais antiga (a aberta no topo). Cada uma tem `sessaoId`, `data`, `treinoNome`, `exercicioId`, `nome`, `nomeCurto`, `tipoCarga`, `observacao`, as séries por número e lado, `carga` (`cargaDaSessao`), `subiu`, `cargaAnterior` e `emAndamento`. De 1 a 10 ids inteiros positivos, senão 400; exercício que não existe ou nunca foi feito dá lista vazia. Montagem em `api/historico.ts`. Não há paginação no MVP: o app é pessoal e um ano de treino dá umas 100 sessões por exercício.
 
 Regras das rotas:
 
@@ -112,7 +116,7 @@ Regras das rotas:
 - Sessão de outro usuário responde 404, não 403: o repositório filtra por `usuario_id` e ela simplesmente não existe.
 - A "última sessão" de um exercício é a última finalizada do usuário com séries daquele `exercicio_id`, em qualquer treino e ciclo, ordenada por data, `criado_em` e id (`escolherUltimasSessoes`).
 - As consultas ficam em `src/worker/repositorio.ts`. A montagem das respostas e a validação ficam em funções puras em `src/worker/api/`, testadas sem D1. Os tipos das respostas ficam em `src/worker/api/tipos.ts`, que não pode depender de `Env`.
-- As telas Treino e Registro ficam em `src/react-app/telas/`. O Registro vive dentro da tela Treino, que guarda a resposta do `GET /api/treinos/:id`, a variação escolhida por item e os rascunhos; o `App.tsx` só alterna Hoje e Treino. Os cálculos da tela (série ativa, pré-preenchimento, herança, textos e progresso) ficam em funções puras com teste: `estado-treino.ts` e `estado-registro.ts`. Uma série só aparece confirmada depois que o servidor aceita o `PUT`.
+- As telas Treino, Registro e Histórico ficam em `src/react-app/telas/`. O Registro e o Histórico vivem dentro da tela Treino, que guarda a resposta do `GET /api/treinos/:id`, a variação escolhida por item, os rascunhos e a observação em edição; o `App.tsx` só alterna Hoje e Treino. Voltar do Histórico reabre o Registro do mesmo item sem perder nada. Os cálculos da tela (série ativa, pré-preenchimento, herança, textos, progresso, observação e filtro do histórico) ficam em funções puras com teste: `estado-treino.ts`, `estado-registro.ts` e `estado-historico.ts`. Uma série só aparece confirmada depois que o servidor aceita o `PUT`.
 - O frontend chama a API com `fetch` (`src/react-app/api.ts`) e os tipos de `api/tipos.ts`, não com `hono/client`. Importar o `AppType` no `tsconfig.app` arrastaria os tipos do runtime do Worker, que brigam com a lib DOM. O `AppType` continua exportado.
 
 ## Autenticação
@@ -138,7 +142,7 @@ MVP, nesta ordem:
 5. Histórico por exercício e por variação.
 6. Observação da sessão.
 
-Os itens 1 a 4 estão feitos. O "Ver histórico" do Registro fica desabilitado até o item 5.
+Os itens 1 a 6 estão feitos: o MVP está completo.
 
 Versão 2: registro de corrida e futebol (lançado depois, com data editável), volume semanal por músculo (série direta vale 1, indireta 0,5), avisos de deload (a cada 6 a 8 semanas ou carga caindo 2 semanas seguidas), dobras e circunferências, gráficos.
 

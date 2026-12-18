@@ -1,9 +1,18 @@
 import { dataLocal, segundaDaSemana, somarDias } from "@carga/domain";
 import { Hono } from "hono";
+import { lerExercicios, montarHistorico } from "./api/historico";
 import { montarHoje, montarTreino } from "./api/montar";
+import { lerObservacao } from "./api/observacao";
 import { decidirAbertura, ehConflitoSessaoAberta, faltamNaSessao } from "./api/sessoes";
 import type { LinhaSessaoAberta } from "./api/linhas";
-import type { ConflitoSessao, RespostaFinalizar, RespostaSessao, SerieGravada } from "./api/tipos";
+import type {
+  ConflitoSessao,
+  RespostaFinalizar,
+  RespostaHistorico,
+  RespostaObservacao,
+  RespostaSessao,
+  SerieGravada,
+} from "./api/tipos";
 import { escolherUltimasSessoes } from "./api/ultima-sessao";
 import { lerEntradaSerie, validarSerie } from "./api/validar-serie";
 import { type Ambiente, autenticar } from "./auth/middleware";
@@ -66,10 +75,11 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         const treino = treinoId === null ? null : await repo.treinoDoCiclo(treinoId, ciclo.id);
         if (!treino) return c.json({ erro: "Treino não encontrado." }, 404);
 
-        const [itens, opcoes, sessaoAberta] = await Promise.all([
+        const [itens, opcoes, sessaoAberta, finalizadaHoje] = await Promise.all([
           repo.itensDoTreino(treino.id),
           repo.opcoesDoTreino(treino.id),
           repo.sessaoAberta(u),
+          repo.finalizadaDoTreinoNoDia(u, treino.id, data),
         ]);
         const exercicioIds = [...new Set(opcoes.map((o) => o.exercicioId))];
         const ultimas = escolherUltimasSessoes(await repo.candidatasUltima(u, exercicioIds));
@@ -97,6 +107,7 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
             itensUltimas,
             sessaoAberta: deste,
             seriesAbertas: series,
+            finalizadaHoje,
           }),
           200,
         );
@@ -176,6 +187,30 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
           return c.json({ erro: "Série não encontrada." }, 404);
         }
         return c.body(null, 204);
+      })
+
+      .patch("/sessoes/:id", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const sessaoId = lerId(c.req.param("id"));
+        // Vale com a sessão aberta ou finalizada: a observação não entra em nenhuma regra.
+        const sessao = sessaoId === null ? null : await repo.sessaoDoUsuario(u, sessaoId);
+        if (!sessao) return c.json({ erro: "Sessão não encontrada." }, 404);
+        const lida = lerObservacao(await c.req.json<unknown>().catch(() => null));
+        if (!lida.ok) return c.json({ erro: lida.erro }, 400);
+        const gravada = await repo.gravarObservacao(u, sessao.id, lida.observacao);
+        if (!gravada) return c.json({ erro: "Sessão não encontrada." }, 404);
+        return c.json(gravada satisfies RespostaObservacao, 200);
+      })
+
+      .get("/historico", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const lidos = lerExercicios(c.req.query("exercicios"));
+        if (!lidos.ok) return c.json({ erro: lidos.erro }, 400);
+        // Todos os treinos e ciclos; sem paginação no MVP.
+        const entradas = montarHistorico(await repo.historico(u, lidos.ids));
+        return c.json({ entradas } satisfies RespostaHistorico, 200);
       })
 
       .post("/sessoes/:id/finalizar", async (c) => {

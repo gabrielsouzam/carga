@@ -28,6 +28,7 @@ export interface LinhaSessaoAberta {
   data: string;
   /** Séries já registradas. */
   series: number;
+  observacao: string | null;
 }
 
 export interface LinhaSessao {
@@ -83,4 +84,16 @@ export interface LinhaSerie {
   carga: number;
   reps: number;
   rir: number;
+}
+
+/** Uma série do histórico, com a sessão, o treino e o exercício dela. */
+export interface LinhaHistorico extends LinhaSerie {
+  data: string;
+  criadoEm: string;
+  finalizadaEm: string | null;
+  observacao: string | null;
+  treinoNome: string;
+  nome: string;
+  nomeCurto: string | null;
+  tipoCarga: TipoCarga;
 }

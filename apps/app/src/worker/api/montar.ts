@@ -47,7 +47,13 @@ export function montarHoje(p: {
       exercicios,
       ultimaData,
     })),
-    sessaoAberta: p.sessaoAberta,
+    sessaoAberta: p.sessaoAberta && {
+      id: p.sessaoAberta.id,
+      treinoId: p.sessaoAberta.treinoId,
+      treinoNome: p.sessaoAberta.treinoNome,
+      data: p.sessaoAberta.data,
+      series: p.sessaoAberta.series,
+    },
     finalizadasHoje: unicos(p.finalizadasNaSemana.filter((s) => s.data === p.hoje).map((s) => s.treinoId)),
     diasFeitos: unicos(p.finalizadasNaSemana.map((s) => s.data)).sort(),
   };
@@ -55,7 +61,7 @@ export function montarHoje(p: {
 
 const ordemLado = (l: SerieFeita["lado"]) => (l === "E" ? 0 : l === "D" ? 1 : 0);
 
-function ordenarSeries<T extends SerieFeita>(series: T[]): T[] {
+export function ordenarSeries<T extends SerieFeita>(series: T[]): T[] {
   return [...series].sort((a, b) => a.numero - b.numero || ordemLado(a.lado) - ordemLado(b.lado));
 }
 
@@ -111,8 +117,10 @@ export function montarTreino(p: {
    * ciclo). A sugestão usa a meta deles.
    */
   itensUltimas: LinhaItem[];
-  sessaoAberta: { id: number; treinoId: number; data: string } | null;
+  sessaoAberta: { id: number; treinoId: number; data: string; observacao: string | null } | null;
   seriesAbertas: LinhaSerie[];
+  /** A última sessão finalizada deste treino com a data de hoje. */
+  finalizadaHoje: { id: number; observacao: string | null } | null;
 }): RespostaTreino {
   const semana = semanaDoCiclo(p.ciclo.dataInicio, p.hoje);
   const itens = [...p.itens].sort((a, b) => a.ordem - b.ordem);
@@ -154,7 +162,9 @@ export function montarTreino(p: {
           data: aberta.data,
           faltam: faltamNaSessao(itens, p.opcoes, seriesAbertas),
           series: ordenarSeries(seriesAbertas.map(serieGravada)).sort((a, b) => a.itemId - b.itemId),
+          observacao: aberta.observacao,
         }
       : null,
+    finalizadaHoje: p.finalizadaHoje && { id: p.finalizadaHoje.id, observacao: p.finalizadaHoje.observacao },
   };
 }

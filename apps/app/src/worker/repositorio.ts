@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "d
 import type {
   LinhaCandidata,
   LinhaCiclo,
+  LinhaHistorico,
   LinhaItem,
   LinhaOpcao,
   LinhaSerie,
@@ -42,6 +43,20 @@ export interface Repositorio {
   apagarSerie(usuarioId: number, sessaoId: number, serieId: number): Promise<boolean>;
   /** null se a sessão não estava aberta. */
   finalizarSessao(usuarioId: number, sessaoId: number): Promise<LinhaSessao | null>;
+  /** Vale com a sessão aberta ou finalizada. null se a sessão não for do usuário. */
+  gravarObservacao(
+    usuarioId: number,
+    sessaoId: number,
+    observacao: string | null,
+  ): Promise<{ id: number; observacao: string | null } | null>;
+  /** A última sessão finalizada do treino com esta data local. */
+  finalizadaDoTreinoNoDia(
+    usuarioId: number,
+    treinoId: number,
+    data: string,
+  ): Promise<{ id: number; observacao: string | null } | null>;
+  /** Uma linha por série dos exercícios, em qualquer treino e ciclo, abertas e finalizadas. */
+  historico(usuarioId: number, exercicioIds: number[]): Promise<LinhaHistorico[]>;
 }
 
 const colunasSerie = {
@@ -127,6 +142,7 @@ export function criarRepositorio(d1: D1Database): Repositorio {
           treinoNome: treino.nome,
           data: sessao.data,
           series: sql<number>`(select count(*) from serie x where x.sessao_id = "sessao"."id")`,
+          observacao: sessao.observacao,
         })
         .from(sessao)
         .innerJoin(treino, eq(treino.id, sessao.treinoId))
@@ -280,6 +296,53 @@ export function criarRepositorio(d1: D1Database): Repositorio {
         .where(and(eq(sessao.id, sessaoId), eq(sessao.usuarioId, usuarioId), isNull(sessao.finalizadaEm)))
         .returning(colunasSessao);
       return s ?? null;
+    },
+
+    async gravarObservacao(usuarioId, sessaoId, observacao) {
+      const [s] = await db
+        .update(sessao)
+        .set({ observacao })
+        .where(and(eq(sessao.id, sessaoId), eq(sessao.usuarioId, usuarioId)))
+        .returning({ id: sessao.id, observacao: sessao.observacao });
+      return s ?? null;
+    },
+
+    async finalizadaDoTreinoNoDia(usuarioId, treinoId, data) {
+      const [s] = await db
+        .select({ id: sessao.id, observacao: sessao.observacao })
+        .from(sessao)
+        .where(
+          and(
+            eq(sessao.usuarioId, usuarioId),
+            eq(sessao.treinoId, treinoId),
+            eq(sessao.data, data),
+            isNotNull(sessao.finalizadaEm),
+          ),
+        )
+        .orderBy(desc(sessao.criadoEm), desc(sessao.id))
+        .limit(1);
+      return s ?? null;
+    },
+
+    async historico(usuarioId, exercicioIds) {
+      if (exercicioIds.length === 0) return [];
+      return db
+        .select({
+          ...colunasSerie,
+          data: sessao.data,
+          criadoEm: sessao.criadoEm,
+          finalizadaEm: sessao.finalizadaEm,
+          observacao: sessao.observacao,
+          treinoNome: treino.nome,
+          nome: exercicio.nome,
+          nomeCurto: exercicio.nomeCurto,
+          tipoCarga: exercicio.tipoCarga,
+        })
+        .from(serie)
+        .innerJoin(sessao, eq(sessao.id, serie.sessaoId))
+        .innerJoin(treino, eq(treino.id, sessao.treinoId))
+        .innerJoin(exercicio, eq(exercicio.id, serie.exercicioId))
+        .where(and(eq(sessao.usuarioId, usuarioId), inArray(serie.exercicioId, exercicioIds)));
     },
   };
 }

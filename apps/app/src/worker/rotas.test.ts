@@ -41,6 +41,7 @@ const abertaDe = (p: { treinoId: number; data: string; treinoNome?: string }) =>
   id: 5,
   treinoNome: "Superior A",
   series: 2,
+  observacao: null,
   ...p,
 });
 const corpoSerie = { itemId: 1, exercicioId: 10, numero: 1, lado: null, carga: 60, reps: 10, rir: 2 };
@@ -60,6 +61,8 @@ describe("rotas", () => {
       ["PUT", "/api/sessoes/1/series"],
       ["DELETE", "/api/sessoes/1/series/1"],
       ["POST", "/api/sessoes/1/finalizar"],
+      ["PATCH", "/api/sessoes/1"],
+      ["GET", "/api/historico?exercicios=10"],
     ]) {
       expect((await app.request(caminho!, { method: metodo }, env)).status, `${metodo} ${caminho}`).toBe(401);
     }
@@ -73,9 +76,10 @@ describe("rotas", () => {
       ["PUT", "/api/sessoes/9/series"],
       ["DELETE", "/api/sessoes/9/series/3"],
       ["POST", "/api/sessoes/9/finalizar"],
+      ["PATCH", "/api/sessoes/9"],
     ])("%s %s", async (metodo, caminho) => {
       const { pedir, json } = montar({ sessaoDoUsuario });
-      const r = await pedir(caminho, json(metodo, corpoSerie));
+      const r = await pedir(caminho, json(metodo, { ...corpoSerie, observacao: "x" }));
       expect(r.status).toBe(404);
       expect(sessaoDoUsuario).toHaveBeenLastCalledWith(USUARIO, 9);
     });
@@ -198,6 +202,85 @@ describe("rotas", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ data: "2026-12-17", treinoDoDia: null, semana: 1 });
     expect(finalizadasEntre).toHaveBeenCalledWith(USUARIO, "2026-12-14", "2026-12-20");
+  });
+
+  describe("PATCH /api/sessoes/:id", () => {
+    const gravarObservacao = vi.fn(async (_u: number, id: number, observacao: string | null) => ({ id, observacao }));
+
+    it.each([
+      ["  Dormi mal.  ", "Dormi mal."],
+      ["   ", null],
+    ])("grava %j como %j", async (enviado, gravado) => {
+      const { pedir, json } = montar({ sessaoDoUsuario: async () => sessao({ id: 9 }), gravarObservacao });
+      const r = await pedir("/api/sessoes/9", json("PATCH", { observacao: enviado }));
+      expect(r.status).toBe(200);
+      expect(await r.json()).toEqual({ id: 9, observacao: gravado });
+      expect(gravarObservacao).toHaveBeenLastCalledWith(USUARIO, 9, gravado);
+    });
+
+    it("vale com a sessão já finalizada", async () => {
+      const { pedir, json } = montar({
+        sessaoDoUsuario: async () => sessao({ id: 9, finalizadaEm: "2026-12-17 20:00:00" }),
+        gravarObservacao,
+      });
+      expect((await pedir("/api/sessoes/9", json("PATCH", { observacao: "ok" }))).status).toBe(200);
+    });
+
+    it("responde 400 acima de 1000 caracteres, sem gravar", async () => {
+      gravarObservacao.mockClear();
+      const { pedir, json } = montar({ sessaoDoUsuario: async () => sessao({ id: 9 }), gravarObservacao });
+      const r = await pedir("/api/sessoes/9", json("PATCH", { observacao: "a".repeat(1001) }));
+      expect(r.status).toBe(400);
+      expect(await r.json()).toEqual({ erro: "A observação pode ter no máximo 1000 caracteres." });
+      expect(gravarObservacao).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("GET /api/historico", () => {
+    it("responde 400 em português para lista inválida", async () => {
+      const { pedir } = montar();
+      for (const q of ["", "?exercicios=", "?exercicios=0", "?exercicios=a", `?exercicios=${Array.from({ length: 11 }, (_, i) => i + 1).join(",")}`]) {
+        const r = await pedir(`/api/historico${q}`);
+        expect(r.status, q).toBe(400);
+        expect(((await r.json()) as { erro: string }).erro).toMatch(/exercício/);
+      }
+    });
+
+    it("busca do usuário logado e monta as entradas", async () => {
+      const historico = vi.fn(async () => [
+        {
+          id: 1,
+          sessaoId: 3,
+          itemId: 1,
+          exercicioId: 10,
+          numero: 1,
+          lado: null,
+          carga: 60,
+          reps: 10,
+          rir: 2,
+          data: "2026-12-14",
+          criadoEm: "2026-12-14 21:00:00",
+          finalizadaEm: "2026-12-14 22:00:00",
+          observacao: null,
+          treinoNome: "Inferior A",
+          nome: "Agachamento livre",
+          nomeCurto: "Livre",
+          tipoCarga: "normal" as const,
+        },
+      ]);
+      const { pedir } = montar({ historico });
+      const r = await pedir("/api/historico?exercicios=10,11");
+      expect(r.status).toBe(200);
+      expect(historico).toHaveBeenCalledWith(USUARIO, [10, 11]);
+      expect(await r.json()).toMatchObject({ entradas: [{ sessaoId: 3, nomeCurto: "Livre", carga: 60, emAndamento: false }] });
+    });
+
+    it("exercício nunca feito dá lista vazia", async () => {
+      const { pedir } = montar({ historico: async () => [] });
+      const r = await pedir("/api/historico?exercicios=999");
+      expect(r.status).toBe(200);
+      expect(await r.json()).toEqual({ entradas: [] });
+    });
   });
 
   it("DELETE responde 400 com a sessão finalizada", async () => {

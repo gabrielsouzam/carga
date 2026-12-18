@@ -5,7 +5,7 @@ export type Resposta<T> =
   | { ok: false; status: number; erro: string; corpo: unknown };
 
 /** fetch para /api, com os tipos de worker/api/tipos.ts. Nunca lança: erro de rede vira status 0. */
-export async function pedir<T>(metodo: "GET" | "POST" | "PUT" | "DELETE", caminho: string, corpo?: unknown): Promise<Resposta<T>> {
+export async function pedir<T>(metodo: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", caminho: string, corpo?: unknown): Promise<Resposta<T>> {
   try {
     const r = await fetch(`/api${caminho}`, {
       method: metodo,

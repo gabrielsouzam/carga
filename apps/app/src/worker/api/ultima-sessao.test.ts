@@ -66,6 +66,7 @@ describe("escolherUltimasSessoes", () => {
         itensUltimas: [item({ id: 40, treinoId: 4 })],
         sessaoAberta: null,
         seriesAbertas: [],
+        finalizadaHoje: null,
       }).itens[0]!.opcoes[0]!;
 
     const naSegunda = montar(1, 10);

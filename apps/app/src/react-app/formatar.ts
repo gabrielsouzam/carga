@@ -33,6 +33,13 @@ export function dataPorExtenso(data: string): string {
   return `${DIAS[diaDaSemana(data)]}, ${dia} de ${mes}`;
 }
 
+/** "Seg, 14 dez", para o histórico. */
+export function dataCurtaSemana(data: string): string {
+  const { dia, mes } = partes(data);
+  const semana = DIAS_CURTOS[diaDaSemana(data)]!;
+  return `${semana[0]!.toUpperCase()}${semana.slice(1)}, ${dia} ${mes.slice(0, 3)}`;
+}
+
 /** "3 de dez". */
 function dataCurta(data: string): string {
   const { dia, mes } = partes(data);
