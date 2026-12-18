@@ -47,6 +47,11 @@ export function houveProgressao(
  * é motivo a mais para subir. RIR abaixo do mínimo bloqueia, porque a série
  * foi mais dura do que o plano pede.
  *
+ * @param meta Meta do item em que a última sessão foi feita (o `serie.item_id` dela), não a
+ * do treino aberto agora. Um exercício que aparece em dois treinos com metas diferentes
+ * (a mesa flexora tem 2 séries no Inferior A e 3 no Inferior B) é avaliado pelo que o
+ * plano pedia na sessão avaliada: 2 de 2 séries no topo na segunda sugerem subir também
+ * no sábado. O item pode ser de um ciclo anterior.
  * @param ultimaSessao Séries da última sessão finalizada do exercício. Uma sessão
  * em andamento não conta.
  * @param semana Semana do ciclo na data da última sessão, não a de hoje: a série é

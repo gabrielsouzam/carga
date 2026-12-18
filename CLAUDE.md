@@ -57,6 +57,8 @@ Uma sessão está em andamento enquanto `finalizada_em` for nula. A última sess
 
 Dupla progressão, implementada em `sugerirCarga`. A sugestão de mudar a carga aparece quando a última sessão daquele exercício teve todas as séries planejadas (nos dois lados, se for por lado), todas com a mesma carga, todas no topo da faixa de repetições e nenhuma com RIR abaixo do mínimo do alvo. RIR acima do máximo não bloqueia. A nova carga é a atual mais o incremento do exercício.
 
+A sugestão é avaliada com a meta do item em que a última sessão foi feita (o `serie.item_id` dela), não com a do treino aberto agora: séries planejadas, faixa de reps e RIR vêm desse item. Exemplo: a mesa flexora sentada tem 2 séries no Inferior A e 3 no Inferior B. Se a última sessão foi na segunda, com 2 de 2 séries no topo, o sábado também sugere subir; se foi no sábado com 2 de 3, a segunda não sugere, porque a sessão ficou incompleta pela meta do B. O item pode ser de um ciclo anterior e é buscado por id. A meta mostrada na tela continua a do item atual. A escolha do item fica em `montarTreino`; a assinatura de `sugerirCarga` não muda.
+
 A sugestão é avaliada com o RIR alvo da semana em que a última sessão foi feita, não da semana de hoje. O parâmetro `semana` de `sugerirCarga` é `semanaDoCiclo` na data dessa sessão, com a `data_inicio` do ciclo a que ela pertence (pode ser um ciclo anterior ao atual).
 
 Tipos de carga:
@@ -74,6 +76,8 @@ O usuário pode finalizar um treino com séries faltando. Nesse caso a tela avis
 ## Banco (D1 + Drizzle)
 
 Schema em `packages/db/src/schema.ts`. As tabelas `ciclo`, `treino`, `item_treino`, `exercicio` e `opcao_item` guardam o plano, o que deveria ser feito. As tabelas `sessao` e `serie` guardam o registro, o que foi feito.
+
+`exercicio.nome_curto` é o nome dos chips de variação ("Livre", "Hack"), definido em `plano.ts`. Pode ser nulo: a API devolve o nome inteiro no lugar.
 
 Quando o plano mudar (troca de exercícios a cada 8 a 12 semanas), crie um ciclo novo em vez de editar o antigo, para o histórico continuar apontando para os itens que existiam na época.
 
@@ -96,7 +100,7 @@ Fluxo de migração: altere o schema, rode `pnpm --filter @carga/db generate --n
 Rotas em `apps/app/src/worker/index.ts`, todas encadeadas em `criarApp()` depois do `.use(autenticar())`. `criarApp({ auth, repositorio, agora })` recebe dependências para os testes (`rotas.test.ts`, com repositório falso). O `default` é `criarApp()`.
 
 - `GET /api/hoje`: data local, semana do ciclo, adaptação, treino do dia (`null` na quarta, quinta e domingo), os 4 treinos com a última data, a sessão aberta (com `data`), `finalizadasHoje` e `diasFeitos` da semana de segunda a domingo.
-- `GET /api/treinos/:id`: itens em ordem com a meta (RIR alvo de hoje), as opções com a última sessão, `cargaDaSessao` e `sugerirCarga`, e a sessão aberta se for deste treino (com `faltam`).
+- `GET /api/treinos/:id`: itens em ordem com a meta (RIR alvo de hoje), as opções com `nomeCurto`, a última sessão, `cargaDaSessao` e `sugerirCarga` (avaliada com a meta do item da última sessão, buscado com `itensPorId` quando é de outro treino ou ciclo), e a sessão aberta se for deste treino (com `faltam`).
 - `POST /api/sessoes` `{ treinoId }`: 201 com a sessão nova; 200 se já houver uma aberta deste treino com a data de hoje; 409 `{ erro, sessaoAberta: { id, treinoId, treinoNome, data } }` se houver uma aberta de outro treino ou de outro dia (mesmo do mesmo treino). Nada é finalizado nem apagado automaticamente. Erro do `sessao_aberta_unq` também vira 409.
 - `PUT /api/sessoes/:id/series`: grava ou corrige uma série com upsert pela chave do `serie_unq`. 400 com mensagem em português para entrada inválida; 409 se o item já tem séries de outra variação nesta sessão (uma sessão não mistura variações no mesmo item; corrigir a própria vaga trocando a variação é permitido).
 - `DELETE /api/sessoes/:id/series/:serieId`: só com a sessão aberta.
@@ -108,6 +112,7 @@ Regras das rotas:
 - Sessão de outro usuário responde 404, não 403: o repositório filtra por `usuario_id` e ela simplesmente não existe.
 - A "última sessão" de um exercício é a última finalizada do usuário com séries daquele `exercicio_id`, em qualquer treino e ciclo, ordenada por data, `criado_em` e id (`escolherUltimasSessoes`).
 - As consultas ficam em `src/worker/repositorio.ts`. A montagem das respostas e a validação ficam em funções puras em `src/worker/api/`, testadas sem D1. Os tipos das respostas ficam em `src/worker/api/tipos.ts`, que não pode depender de `Env`.
+- As telas Treino e Registro ficam em `src/react-app/telas/`. O Registro vive dentro da tela Treino, que guarda a resposta do `GET /api/treinos/:id`, a variação escolhida por item e os rascunhos; o `App.tsx` só alterna Hoje e Treino. Os cálculos da tela (série ativa, pré-preenchimento, herança, textos e progresso) ficam em funções puras com teste: `estado-treino.ts` e `estado-registro.ts`. Uma série só aparece confirmada depois que o servidor aceita o `PUT`.
 - O frontend chama a API com `fetch` (`src/react-app/api.ts`) e os tipos de `api/tipos.ts`, não com `hono/client`. Importar o `AppType` no `tsconfig.app` arrastaria os tipos do runtime do Worker, que brigam com a lib DOM. O `AppType` continua exportado.
 
 ## Autenticação
@@ -132,6 +137,8 @@ MVP, nesta ordem:
 4. Tela Registro de série: carga, repetições, RIR e variação, pré-preenchidos com a última vez daquela variação, confirmados com um toque.
 5. Histórico por exercício e por variação.
 6. Observação da sessão.
+
+Os itens 1 a 4 estão feitos. O "Ver histórico" do Registro fica desabilitado até o item 5.
 
 Versão 2: registro de corrida e futebol (lançado depois, com data editável), volume semanal por músculo (série direta vale 1, indireta 0,5), avisos de deload (a cada 6 a 8 semanas ou carga caindo 2 semanas seguidas), dobras e circunferências, gráficos.
 

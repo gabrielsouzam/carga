@@ -21,6 +21,7 @@ export const opcao = (p: Partial<LinhaOpcao> = {}): LinhaOpcao => ({
   itemId: 1,
   exercicioId: 10,
   nome: "Agachamento livre",
+  nomeCurto: null,
   padrao: true,
   tipoCarga: "normal",
   porLado: false,

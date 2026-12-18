@@ -62,6 +62,8 @@ describe("escolherUltimasSessoes", () => {
         opcoes: [opcao({ itemId, exercicioId: MESA, nome: "Mesa flexora sentada", incremento: 5 })],
         ultimas,
         seriesUltimas,
+        // No Inferior A, o item da última sessão (40) vem de fora do treino.
+        itensUltimas: [item({ id: 40, treinoId: 4 })],
         sessaoAberta: null,
         seriesAbertas: [],
       }).itens[0]!.opcoes[0]!;

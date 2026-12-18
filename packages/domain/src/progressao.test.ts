@@ -51,6 +51,21 @@ describe("sugerirCarga", () => {
     });
   });
 
+  it("avalia pela meta do item da última sessão: 2 de 2 séries no topo sugerem subir", () => {
+    // Mesa flexora feita no Inferior A (2 séries); quem chama passa a meta desse item,
+    // mesmo que o treino aberto agora seja o Inferior B (3 séries).
+    const metaInferiorA: MetaItem = { series: 2, repsMin: 10, repsMax: 12, rirMin: 0, rirMax: 1 };
+    const metaInferiorB: MetaItem = { ...metaInferiorA, series: 3 };
+    const ultima = [s(35, 12, 1), s(35, 12, 0)];
+    const maquina: ExercicioProgressao = { tipoCarga: "normal", porLado: false, incremento: 5 };
+    expect(sugerirCarga(metaInferiorA, maquina, ultima, SEMANA_NORMAL)).toEqual({
+      cargaAtual: 35,
+      novaCarga: 40,
+      direcao: "subir",
+    });
+    expect(sugerirCarga(metaInferiorB, maquina, ultima, SEMANA_NORMAL)).toBeNull();
+  });
+
   it("não sugere sem histórico", () => {
     expect(sugerirCarga(meta, halter, [], SEMANA_NORMAL)).toBeNull();
   });

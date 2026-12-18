@@ -34,6 +34,8 @@ export interface Repositorio {
   seriesDasSessoes(usuarioId: number, sessaoIds: number[]): Promise<LinhaSerie[]>;
   sessaoDoUsuario(usuarioId: number, sessaoId: number): Promise<LinhaSessao | null>;
   item(itemId: number): Promise<LinhaItem | null>;
+  /** Itens por id, em qualquer treino e ciclo (para a meta da última sessão de um exercício). */
+  itensPorId(itemIds: number[]): Promise<LinhaItem[]>;
   abrirSessao(usuarioId: number, treinoId: number, data: string): Promise<LinhaSessao>;
   upsertSerie(sessaoId: number, entrada: EntradaSerie): Promise<LinhaSerie>;
   /** false se a série não existir nesta sessão do usuário. */
@@ -165,6 +167,7 @@ export function criarRepositorio(d1: D1Database): Repositorio {
           itemId: opcaoItem.itemId,
           exercicioId: opcaoItem.exercicioId,
           nome: exercicio.nome,
+          nomeCurto: exercicio.nomeCurto,
           padrao: opcaoItem.padrao,
           tipoCarga: exercicio.tipoCarga,
           porLado: exercicio.porLado,
@@ -217,6 +220,11 @@ export function criarRepositorio(d1: D1Database): Repositorio {
     async item(itemId) {
       const [i] = await db.select(colunasItem).from(itemTreino).where(eq(itemTreino.id, itemId));
       return i ?? null;
+    },
+
+    async itensPorId(itemIds) {
+      if (itemIds.length === 0) return [];
+      return db.select(colunasItem).from(itemTreino).where(inArray(itemTreino.id, itemIds));
     },
 
     async abrirSessao(usuarioId, treinoId, data) {

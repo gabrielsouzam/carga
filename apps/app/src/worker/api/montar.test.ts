@@ -15,6 +15,7 @@ function montar(p: Partial<Parameters<typeof montarTreino>[0]> = {}) {
     opcoes: [opcao()],
     ultimas: new Map(),
     seriesUltimas: [],
+    itensUltimas: [],
     sessaoAberta: null,
     seriesAbertas: [],
     ...p,
@@ -53,6 +54,78 @@ describe("montarTreino", () => {
       const r = montar({ hoje: "2026-12-15", ultimas: antigas, seriesUltimas: tresNoTopo(5, 1) });
       expect(r.itens[0]!.opcoes[0]!.sugestao?.novaCarga).toBe(62.5);
     });
+  });
+
+  describe("a sugestão usa a meta do item em que a última sessão foi feita", () => {
+    // Mesa flexora (exercício 20): item 41 no Inferior A, 2 séries; item 42 no Inferior B, 3 séries.
+    const mesa = { exercicioId: 20, nome: "Mesa flexora sentada", nomeCurto: "Mesa flexora" };
+    const itemA = item({ id: 41, treinoId: 1, series: 2, repsMin: 10, repsMax: 12, rirMin: 0, rirMax: 1 });
+    const itemB = item({ id: 42, treinoId: 4, series: 3, repsMin: 10, repsMax: 12, rirMin: 0, rirMax: 1 });
+    const inferiorA = { id: 1, nome: "Inferior A", diaSemana: 1 };
+    const inferiorB = { id: 4, nome: "Inferior B", diaSemana: 6 };
+    // Sessão 5 na segunda 21/12 (semana 2, RIR alvo 2 a 3), aberto agora no sábado 2/1 (semana 3).
+    const ultimas = escolherUltimasSessoes([candidata({ exercicioId: 20, sessaoId: 5, data: "2026-12-28" })]);
+    const noTopo = (itemId: number, n: number) =>
+      Array.from({ length: n }, (_, i) => serie({ sessaoId: 5, itemId, exercicioId: 20, numero: i + 1, carga: 35, reps: 12, rir: 1 }));
+
+    it("2 de 2 séries no topo no Inferior A sugerem subir no Inferior B", () => {
+      const r = montar({
+        hoje: "2027-01-02",
+        treino: inferiorB,
+        itens: [itemB],
+        opcoes: [opcao({ itemId: 42, ...mesa, incremento: 5 })],
+        ultimas,
+        seriesUltimas: noTopo(41, 2),
+        itensUltimas: [itemA],
+      });
+      const op = r.itens[0]!.opcoes[0]!;
+      expect(op.sugestao).toEqual({ cargaAtual: 35, novaCarga: 40, direcao: "subir" });
+      // A meta mostrada continua a do item de hoje.
+      expect(r.itens[0]!.meta.series).toBe(3);
+    });
+
+    it("2 de 3 séries no Inferior B não sugerem no Inferior A: a sessão ficou incompleta pela meta do B", () => {
+      const r = montar({
+        hoje: "2027-01-04",
+        treino: inferiorA,
+        itens: [itemA],
+        opcoes: [opcao({ itemId: 41, ...mesa, incremento: 5 })],
+        ultimas,
+        seriesUltimas: noTopo(42, 2),
+        itensUltimas: [itemB],
+      });
+      expect(r.itens[0]!.opcoes[0]!.sugestao).toBeNull();
+      expect(r.itens[0]!.meta.series).toBe(2);
+    });
+
+    it("usa a meta de um item de um ciclo anterior", () => {
+      // No ciclo antigo o item pedia 8 a 10: 10 reps já era o topo. No item de hoje (10 a 12), não seria.
+      const antigo = item({ id: 7, treinoId: 99, series: 2, repsMin: 8, repsMax: 10, rirMin: 0, rirMax: 1 });
+      const antigas = escolherUltimasSessoes([
+        candidata({ exercicioId: 20, sessaoId: 5, data: "2026-12-12", cicloDataInicio: "2026-10-26" }),
+      ]);
+      const series = [1, 2].map((numero) =>
+        serie({ sessaoId: 5, itemId: 7, exercicioId: 20, numero, carga: 30, reps: 10, rir: 1 }),
+      );
+      const base = {
+        hoje: "2026-12-19",
+        treino: inferiorB,
+        itens: [itemB],
+        opcoes: [opcao({ itemId: 42, ...mesa, incremento: 5 })],
+        ultimas: antigas,
+        seriesUltimas: series,
+      };
+      expect(montar({ ...base, itensUltimas: [antigo] }).itens[0]!.opcoes[0]!.sugestao?.novaCarga).toBe(35);
+      // Sem o item antigo, cai na meta do item atual e não sugere.
+      expect(montar({ ...base, itensUltimas: [] }).itens[0]!.opcoes[0]!.sugestao).toBeNull();
+    });
+  });
+
+  it("usa o nome curto da variação e, sem ele, o nome inteiro", () => {
+    const r = montar({
+      opcoes: [opcao({ exercicioId: 10, nomeCurto: "Livre" }), opcao({ exercicioId: 11, nome: "Agachamento no hack", padrao: false })],
+    });
+    expect(r.itens[0]!.opcoes.map((o) => o.nomeCurto)).toEqual(["Livre", "Agachamento no hack"]);
   });
 
   it("monta a última sessão com a carga da sessão e as séries em ordem", () => {

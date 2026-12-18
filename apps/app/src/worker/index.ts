@@ -76,6 +76,14 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         const sessoes = [...new Set([...ultimas.values()].map((l) => l.sessaoId))];
         const deste = sessaoAberta?.treinoId === treino.id ? sessaoAberta : null;
         const series = await repo.seriesDasSessoes(u, deste ? [...sessoes, deste.id] : sessoes);
+        // A sugestão usa a meta do item em que a última sessão foi feita, que pode ser de
+        // outro treino ou de um ciclo anterior.
+        const doTreino = new Set(itens.map((i) => i.id));
+        const sessoesUltimas = new Set(sessoes);
+        const foraDoTreino = [
+          ...new Set(series.filter((s) => sessoesUltimas.has(s.sessaoId) && !doTreino.has(s.itemId)).map((s) => s.itemId)),
+        ];
+        const itensUltimas = await repo.itensPorId(foraDoTreino);
 
         return c.json(
           montarTreino({
@@ -86,6 +94,7 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
             opcoes,
             ultimas,
             seriesUltimas: series,
+            itensUltimas,
             sessaoAberta: deste,
             seriesAbertas: series,
           }),

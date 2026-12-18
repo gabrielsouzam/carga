@@ -1,0 +1,62 @@
+import type { ItemDoTreino, OpcaoDoItem, RespostaTreino, SerieFeita, SerieGravada } from "../worker/api/tipos";
+
+/* Construtores de respostas da API para os testes das telas. */
+
+export const opcaoTela = (p: Partial<OpcaoDoItem> = {}): OpcaoDoItem => ({
+  exercicioId: 10,
+  nome: "Supino reto com barra",
+  nomeCurto: "Supino",
+  padrao: true,
+  tipoCarga: "normal",
+  porLado: false,
+  incremento: 2.5,
+  ultima: null,
+  sugestao: null,
+  ...p,
+});
+
+export const itemTela = (p: Partial<ItemDoTreino> = {}): ItemDoTreino => ({
+  id: 1,
+  ordem: 1,
+  meta: {
+    series: 3,
+    repsMin: 6,
+    repsMax: 10,
+    rir: { min: 1, max: 2 },
+    descanso: { minSeg: 180, maxSeg: 180 },
+    observacao: null,
+  },
+  opcoes: [opcaoTela()],
+  ...p,
+});
+
+export const feita = (numero: number, carga: number, reps: number, rir: number, lado: "E" | "D" | null = null): SerieFeita => ({
+  numero,
+  lado,
+  carga,
+  reps,
+  rir,
+});
+
+let proximoId = 500;
+export const gravada = (p: Partial<SerieGravada> = {}): SerieGravada => ({
+  id: proximoId++,
+  itemId: 1,
+  exercicioId: 10,
+  numero: 1,
+  lado: null,
+  carga: 60,
+  reps: 10,
+  rir: 2,
+  ...p,
+});
+
+export const treinoTela = (p: Partial<RespostaTreino> = {}): RespostaTreino => ({
+  id: 2,
+  nome: "Superior A",
+  diaSemana: 2,
+  semana: 3,
+  itens: [itemTela()],
+  sessaoAberta: { id: 9, data: "2026-12-29", faltam: 3, series: [] },
+  ...p,
+});

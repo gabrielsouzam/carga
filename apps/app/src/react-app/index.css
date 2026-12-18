@@ -383,3 +383,472 @@ button:disabled {
   margin-top: 12px;
   font-size: 30px;
 }
+
+.erro {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--destaque);
+}
+
+.botao-contorno.alto {
+  min-height: 56px;
+  font-size: 17px;
+}
+
+.botao-contorno.destaque {
+  border-color: transparent;
+  background: var(--destaque);
+  color: var(--texto-no-destaque);
+  font-weight: 700;
+}
+
+.botao-link {
+  min-height: var(--alvo-toque);
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--texto-2);
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* Treino: lista que cresce e rodapé com as ações embaixo. */
+.tela.treino,
+.tela.registro {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+.topo-treino {
+  padding: 8px 4px 0;
+}
+
+.topo-treino h1 {
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+.topo-treino p {
+  margin: 6px 0 0;
+  font-size: 15px;
+}
+
+.lista-treino {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  flex: 1;
+}
+
+.lista-treino li + li {
+  border-top: 1px solid var(--borda);
+}
+
+.linha-treino {
+  width: 100%;
+  min-height: var(--alvo-toque);
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 13px 4px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.linha-treino .numero {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--texto-apagado);
+  line-height: 22px;
+}
+
+.linha-treino .textos {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.linha-treino .nome {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.linha-treino .meta,
+.linha-treino .ultima {
+  font-size: 14px;
+  color: var(--texto-secundario);
+}
+
+.linha-treino .sugestao {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--destaque);
+}
+
+.linha-treino .progresso {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--texto-secundario);
+}
+
+.linha-treino .progresso.completo {
+  color: var(--texto);
+}
+
+.rodape {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 0 calc(8px + env(safe-area-inset-bottom));
+  background: var(--fundo);
+}
+
+.rodape .resumo,
+.rodape .confirmacao {
+  margin: 0;
+  font-size: 15px;
+  text-align: center;
+}
+
+.par-botoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.par-botoes .botao-principal {
+  min-height: 56px;
+  font-size: 17px;
+}
+
+/* Registro de série: o conteúdo rola e o painel fica fixo embaixo. */
+.tela.registro {
+  height: 100dvh;
+  min-height: 0;
+  padding-bottom: 0;
+}
+
+.registro-conteudo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -16px;
+  padding: 0 16px;
+}
+
+.registro-topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.registro-topo .botao-voltar {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.registro-topo > span {
+  flex: none;
+}
+
+.registro-cabecalho {
+  padding: 4px 4px 0;
+}
+
+.registro-cabecalho h1 {
+  font-size: 26px;
+  line-height: 1.15;
+}
+
+.registro-cabecalho .meta {
+  margin: 6px 0 0;
+  font-size: 15px;
+  color: var(--texto-2);
+}
+
+.registro-cabecalho .observacao {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--texto-secundario);
+}
+
+.variacoes-bloco {
+  margin-top: 14px;
+}
+
+.variacoes {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie);
+}
+
+.variacoes button {
+  min-height: var(--alvo-toque);
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--texto-secundario);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.variacoes button[aria-pressed="true"] {
+  background: var(--superficie-2);
+  color: var(--texto);
+}
+
+.nota-curta {
+  margin: 8px 4px 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--texto-secundario);
+}
+
+.primeira-vez {
+  margin-top: 14px;
+}
+
+.sugestao-registro {
+  margin: 14px 4px 0;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.sugestao-registro svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--destaque);
+}
+
+.sugestao-registro strong {
+  color: var(--destaque);
+}
+
+.tabela-series {
+  margin: 16px 0 16px;
+}
+
+.tabela-linha {
+  width: 100%;
+  height: 50px;
+  margin-top: 4px;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 56px 48px 20px;
+  gap: 0 8px;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 21px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.tabela-linha.por-lado {
+  grid-template-columns: 72px minmax(0, 1fr) 48px 40px 20px;
+}
+
+.tabela-linha.cabecalho {
+  height: 24px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--texto-apagado);
+}
+
+.tabela-linha > :first-child {
+  text-align: left;
+}
+
+.tabela-linha .rotulo {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--texto-secundario);
+}
+
+.tabela-linha.feita .rotulo,
+.tabela-linha.ativa .rotulo {
+  color: var(--texto);
+}
+
+.tabela-linha.ativa {
+  border-color: var(--texto-apagado);
+  background: var(--superficie);
+}
+
+.tabela-linha .provisorio {
+  color: var(--texto-apagado);
+}
+
+.tabela-linha.ativa .provisorio {
+  color: var(--texto-2);
+}
+
+.tabela-linha .dica {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--texto-apagado);
+}
+
+.tabela-linha .marca {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.painel {
+  flex: none;
+  margin: 0 -16px;
+  padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--superficie);
+  border-top: 1px solid var(--borda);
+}
+
+.painel-titulo {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.painel-titulo p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.rotulo-ativa {
+  font-size: 16px !important;
+  font-weight: 700;
+}
+
+.campos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.campo-passo {
+  height: 48px;
+  border: 0;
+  border-radius: var(--raio);
+  background: var(--superficie-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.campo-valor,
+.campo-input {
+  height: 48px;
+  border: 0;
+  background: transparent;
+  font-size: 36px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.campo-valor.dica {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--texto-apagado);
+}
+
+.campo-input {
+  width: 100%;
+  border: 1px solid var(--texto-apagado);
+  border-radius: 10px;
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.campo-rotulo {
+  font-size: 13px;
+  text-align: center;
+  color: var(--texto-secundario);
+}
+
+.edicao-acoes {
+  margin-top: -8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.edicao-acoes .botao-secundario {
+  padding: 0 8px;
+  font-size: 15px;
+  color: var(--texto-secundario);
+}
+
+.edicao-acoes .perigo {
+  color: var(--texto);
+  font-weight: 700;
+}
+
+.concluido {
+  margin: 0;
+  padding: 6px 4px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.navegacao {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.navegacao .botao-contorno {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px 0 16px;
+}

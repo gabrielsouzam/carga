@@ -45,6 +45,8 @@ export const treino = sqliteTable("treino", {
 export const exercicio = sqliteTable("exercicio", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   nome: text("nome").notNull().unique(),
+  /** Nome curto para os chips de variação ("Livre", "Hack"). Nulo: a tela usa o nome. */
+  nomeCurto: text("nome_curto"),
   tipoCarga: text("tipo_carga", { enum: ["normal", "assistida", "corporal"] })
     .notNull()
     .default("normal"),

@@ -43,3 +43,21 @@ export const IconeVoltar = ({ tamanho = 22 }: P) => (
     <path d="M15 5l-7 7 7 7" />
   </svg>
 );
+
+export const IconeAvancar = ({ tamanho = 20 }: P) => (
+  <svg {...base(tamanho)} strokeWidth={2.2}>
+    <path d="M9 5l7 7-7 7" />
+  </svg>
+);
+
+export const IconeMais = ({ tamanho = 24 }: P) => (
+  <svg {...base(tamanho)} strokeWidth={2.4}>
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+export const IconeMenos = ({ tamanho = 24 }: P) => (
+  <svg {...base(tamanho)} strokeWidth={2.4}>
+    <path d="M5 12h14" />
+  </svg>
+);

@@ -88,7 +88,7 @@ export function montarSeedSql(config: ConfigSeed, p: TreinoPlano[] = plano): str
     const id = i + 1;
     idExercicio.set(e.nome, id);
     linhas.push(
-      `INSERT INTO exercicio (id, nome, tipo_carga, por_lado, incremento) VALUES (${id}, ${escaparTexto(e.nome)}, ${escaparTexto(e.tipoCarga)}, ${bool(e.porLado)}, ${e.incremento});`,
+      `INSERT INTO exercicio (id, nome, nome_curto, tipo_carga, por_lado, incremento) VALUES (${id}, ${escaparTexto(e.nome)}, ${escaparTexto(e.nomeCurto)}, ${escaparTexto(e.tipoCarga)}, ${bool(e.porLado)}, ${e.incremento});`,
     );
   });
   linhas.push("");

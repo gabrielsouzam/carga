@@ -66,11 +66,14 @@ export interface UltimaSessao {
 export interface OpcaoDoItem {
   exercicioId: number;
   nome: string;
+  /** Para os chips de variação; o nome inteiro quando o exercício não tem nome curto. */
+  nomeCurto: string;
   padrao: boolean;
   tipoCarga: TipoCarga;
   porLado: boolean;
   incremento: number;
   ultima: UltimaSessao | null;
+  /** Avaliada com a meta do item em que a última sessão foi feita, não a do item atual. */
   sugestao: SugestaoCarga | null;
 }
 

@@ -1,0 +1,1 @@
+ALTER TABLE `exercicio` ADD `nome_curto` text;

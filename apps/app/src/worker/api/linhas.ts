@@ -55,6 +55,7 @@ export interface LinhaOpcao {
   itemId: number;
   exercicioId: number;
   nome: string;
+  nomeCurto: string | null;
   padrao: boolean;
   tipoCarga: TipoCarga;
   porLado: boolean;

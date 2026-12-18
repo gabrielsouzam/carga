@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ExercicioPlano, type TreinoPlano } from "./plano";
+import { type ExercicioPlano, plano, type TreinoPlano } from "./plano";
 import { GUARDA_SESSOES, escaparTexto, lerConfigSeed, montarSeedSql } from "./seed";
 
 const config = { email: "dev@local.test", nome: "Gabriel", dataInicio: "2026-12-14" };
@@ -105,10 +105,19 @@ describe("montarSeedSql com o plano real", () => {
     expect(inserts(sql, "opcao_item").filter((l) => l.includes(`, ${id}, `))).toHaveLength(2);
   });
 
-  it("grava tipo de carga, por lado e incremento", () => {
-    expect(sql).toContain("'Barra fixa no graviton', 'assistida', 0, 5);");
-    expect(sql).toContain("'Elevação lateral no cabo', 'normal', 1, 2.5);");
-    expect(sql).toContain("'Elevação de pernas na barra', 'corporal', 0, 2);");
+  it("grava nome curto, tipo de carga, por lado e incremento", () => {
+    expect(sql).toContain("'Barra fixa no graviton', 'Barra fixa', 'assistida', 0, 5);");
+    expect(sql).toContain("'Elevação lateral no cabo', 'Elevação no cabo', 'normal', 1, 2.5);");
+    expect(sql).toContain("'Elevação de pernas na barra', 'Na barra', 'corporal', 0, 2);");
+  });
+
+  it("dá nome curto diferente às variações de um mesmo item", () => {
+    for (const t of plano) {
+      for (const i of t.itens) {
+        const curtos = i.opcoes.map((o) => o.nomeCurto);
+        expect(new Set(curtos).size, `${t.nome}: ${curtos.join(", ")}`).toBe(curtos.length);
+      }
+    }
   });
 
   it("mantém acentos e o símbolo de grau", () => {
@@ -125,7 +134,7 @@ describe("escape de aspas simples", () => {
   });
 
   it("escapa nome, e-mail, exercício e observação no SQL", () => {
-    const ex: ExercicioPlano = { nome: "Rosca 'martelo'", tipoCarga: "normal", porLado: false, incremento: 2 };
+    const ex: ExercicioPlano = { nome: "Rosca 'martelo'", nomeCurto: "D'outra", tipoCarga: "normal", porLado: false, incremento: 2 };
     const p: TreinoPlano[] = [
       {
         nome: "Treino d'teste",
@@ -137,6 +146,7 @@ describe("escape de aspas simples", () => {
     expect(s).toContain("VALUES ('o''neil@x.com', 'O''Neil')");
     expect(s).toContain("WHERE email = 'o''neil@x.com'");
     expect(s).toContain("'Rosca ''martelo'''");
+    expect(s).toContain("'D''outra'");
     expect(s).toContain("'Treino d''teste'");
     expect(s).toContain("'Cotovelo a 90°, sem ''roubar''.'");
     // Fora dos literais não sobra aspa ímpar: o total de aspas em cada linha é par.
