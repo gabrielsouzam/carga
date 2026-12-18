@@ -1,0 +1,85 @@
+import type { Lado, TipoCarga } from "@carga/domain";
+
+/*
+ * Linhas já buscadas no banco, no formato que as funções puras de montagem recebem.
+ * Não dependem do D1 nem do Drizzle, para os testes montarem à mão.
+ */
+
+export interface LinhaCiclo {
+  id: number;
+  dataInicio: string;
+}
+
+export interface LinhaTreino {
+  id: number;
+  nome: string;
+  diaSemana: number;
+  /** Número de itens do treino. */
+  exercicios: number;
+  /** Data local (sessao.data) da última sessão finalizada deste treino. */
+  ultimaData: string | null;
+}
+
+export interface LinhaSessaoAberta {
+  id: number;
+  treinoId: number;
+  treinoNome: string;
+  /** Data local em que a sessão foi aberta. */
+  data: string;
+  /** Séries já registradas. */
+  series: number;
+}
+
+export interface LinhaSessao {
+  id: number;
+  treinoId: number;
+  data: string;
+  finalizadaEm: string | null;
+}
+
+export interface LinhaItem {
+  id: number;
+  treinoId: number;
+  ordem: number;
+  series: number;
+  repsMin: number;
+  repsMax: number;
+  rirMin: number;
+  rirMax: number;
+  descansoMinSeg: number;
+  descansoMaxSeg: number;
+  observacao: string | null;
+}
+
+export interface LinhaOpcao {
+  itemId: number;
+  exercicioId: number;
+  nome: string;
+  padrao: boolean;
+  tipoCarga: TipoCarga;
+  porLado: boolean;
+  incremento: number;
+}
+
+/** Uma sessão em que o exercício aparece, candidata a "última sessão". */
+export interface LinhaCandidata {
+  exercicioId: number;
+  sessaoId: number;
+  data: string;
+  criadoEm: string;
+  finalizadaEm: string | null;
+  /** data_inicio do ciclo a que a sessão pertence (pode ser um ciclo anterior). */
+  cicloDataInicio: string;
+}
+
+export interface LinhaSerie {
+  id: number;
+  sessaoId: number;
+  itemId: number;
+  exercicioId: number;
+  numero: number;
+  lado: Lado | null;
+  carga: number;
+  reps: number;
+  rir: number;
+}

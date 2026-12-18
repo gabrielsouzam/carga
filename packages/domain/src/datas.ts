@@ -30,3 +30,13 @@ export function dataLocal(agora: Date, fuso = FUSO_PADRAO): string {
 export function diaDaSemana(data: string): number {
   return new Date(paraDiaUtc(data)).getUTCDay();
 }
+
+/** Data YYYY-MM-DD somada de n dias (n pode ser negativo). */
+export function somarDias(data: string, n: number): string {
+  return new Date(paraDiaUtc(data) + n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/** Segunda-feira da semana da data. A semana vai de segunda a domingo. */
+export function segundaDaSemana(data: string): string {
+  return somarDias(data, -((diaDaSemana(data) + 6) % 7));
+}

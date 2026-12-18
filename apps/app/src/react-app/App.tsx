@@ -1,22 +1,14 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { Hoje } from "./telas/Hoje";
+import { TreinoProvisorio } from "./telas/TreinoProvisorio";
 
-type Estado = "carregando" | "ok" | "erro";
+type Tela = { nome: "hoje" } | { nome: "treino"; treinoId: number };
 
 export default function App() {
-  const [api, setApi] = useState<Estado>("carregando");
+  const [tela, setTela] = useState<Tela>({ nome: "hoje" });
 
-  useEffect(() => {
-    fetch("/api/saude")
-      .then((r) => setApi(r.ok ? "ok" : "erro"))
-      .catch(() => setApi("erro"));
-  }, []);
-
-  return (
-    <main className="tela">
-      <h1>Carga</h1>
-      <p className="secundario">
-        API: {api === "carregando" ? "verificando…" : api === "ok" ? "no ar" : "sem resposta"}
-      </p>
-    </main>
-  );
+  if (tela.nome === "treino") {
+    return <TreinoProvisorio treinoId={tela.treinoId} voltar={() => setTela({ nome: "hoje" })} />;
+  }
+  return <Hoje abrirTreino={(treinoId) => setTela({ nome: "treino", treinoId })} />;
 }

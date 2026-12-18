@@ -1,0 +1,85 @@
+import { diaDaSemana, somarDias, type TipoCarga } from "@carga/domain";
+
+/*
+ * Formatação para a tela, em pt-BR. Datas chegam como YYYY-MM-DD (data local) e nunca
+ * passam por new Date(), para não depender do fuso do aparelho.
+ */
+
+export const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"] as const;
+export const DIAS_CURTOS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"] as const;
+const MESES = [
+  "janeiro",
+  "fevereiro",
+  "março",
+  "abril",
+  "maio",
+  "junho",
+  "julho",
+  "agosto",
+  "setembro",
+  "outubro",
+  "novembro",
+  "dezembro",
+] as const;
+
+function partes(data: string) {
+  const [, mes, dia] = data.split("-").map(Number);
+  return { dia: dia!, mes: MESES[mes! - 1]! };
+}
+
+/** "Terça, 15 de dezembro". */
+export function dataPorExtenso(data: string): string {
+  const { dia, mes } = partes(data);
+  return `${DIAS[diaDaSemana(data)]}, ${dia} de ${mes}`;
+}
+
+/** "3 de dez". */
+function dataCurta(data: string): string {
+  const { dia, mes } = partes(data);
+  return `${dia} de ${mes.slice(0, 3)}`;
+}
+
+/** Número com vírgula decimal, sem zeros sobrando: 62,5. */
+export function formatarNumero(n: number): string {
+  return n.toLocaleString("pt-BR", { maximumFractionDigits: 2, useGrouping: false });
+}
+
+/** "62,5 kg"; na carga corporal, "corpo" ou "corpo + 5 kg"; na assistida, "assist. 20 kg". */
+export function formatarCarga(carga: number, tipo: TipoCarga): string {
+  const kg = `${formatarNumero(carga)} kg`;
+  if (tipo === "corporal") return carga === 0 ? "corpo" : `corpo + ${kg}`;
+  if (tipo === "assistida") return `assist. ${kg}`;
+  return kg;
+}
+
+/** "Inferior A" → "Inf A", para a faixa dos dias da semana. */
+export function rotuloCurtoTreino(nome: string): string {
+  const [primeira, ...resto] = nome.split(" ");
+  if (!primeira || resto.length === 0) return nome;
+  return [primeira.slice(0, 3), ...resto].join(" ");
+}
+
+function diasEntre(data: string, hoje: string): number {
+  let dias = 0;
+  for (let d = data; d < hoje && dias < 8; d = somarDias(d, 1)) dias++;
+  return dias;
+}
+
+/** Complemento do aviso de sessão aberta: null hoje, "de ontem", "de segunda", "de 3 de dez". */
+export function rotuloDiaSessao(data: string, hoje: string): string | null {
+  const dias = diasEntre(data, hoje);
+  if (dias === 0) return null;
+  if (dias === 1) return "de ontem";
+  if (dias < 7) return `de ${DIAS[diaDaSemana(data)]!.toLowerCase()}`;
+  return `de ${dataCurta(data)}`;
+}
+
+/** Para a lista de treinos: "feito hoje", "feito ontem", "feito sábado", "feito em 30 de nov". */
+export function quandoFoiFeito(data: string | null, hoje: string): string {
+  if (data === null) return "ainda não feito";
+  const dias = diasEntre(data, hoje);
+  if (dias === 0) return "feito hoje";
+  if (dias === 1) return "feito ontem";
+  if (dias < 7) return `feito ${DIAS[diaDaSemana(data)]!.toLowerCase()}`;
+  return `feito em ${dataCurta(data)}`;
+}

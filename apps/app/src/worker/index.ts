@@ -1,14 +1,204 @@
+import { dataLocal, segundaDaSemana, somarDias } from "@carga/domain";
 import { Hono } from "hono";
+import { montarHoje, montarTreino } from "./api/montar";
+import { decidirAbertura, ehConflitoSessaoAberta, faltamNaSessao } from "./api/sessoes";
+import type { LinhaSessaoAberta } from "./api/linhas";
+import type { ConflitoSessao, RespostaFinalizar, RespostaSessao, SerieGravada } from "./api/tipos";
+import { escolherUltimasSessoes } from "./api/ultima-sessao";
+import { lerEntradaSerie, validarSerie } from "./api/validar-serie";
 import { type Ambiente, autenticar } from "./auth/middleware";
+import { criarRepositorio, type Repositorio } from "./repositorio";
 
-const app = new Hono<Ambiente>().basePath("/api");
+type Dependencias = {
+  /** Repassadas ao middleware de autenticação (os testes trocam a busca de usuários e o atalho de dev). */
+  auth?: Parameters<typeof autenticar>[0];
+  repositorio?: (d1: D1Database) => Repositorio;
+  /** Relógio. "Hoje" é sempre dataLocal(agora()). */
+  agora?: () => Date;
+};
 
-const rotas = app
-  .get("/saude", (c) => c.json({ ok: true }))
-  // A ordem importa: só /saude fica aberta. Rotas novas entram depois desta linha.
-  .use(autenticar());
+const SEM_CICLO = "Nenhum ciclo ativo. Rode o seed do plano (db:seed:local ou db:seed:remote).";
 
-/** Tipo usado pelo cliente RPC do Hono (hono/client) no frontend. */
-export type AppType = typeof rotas;
+/** Id de rota: inteiro positivo, senão null (a rota responde 404). */
+function lerId(valor: string): number | null {
+  return /^[1-9]\d*$/.test(valor) ? Number(valor) : null;
+}
+
+function conflito(s: LinhaSessaoAberta): ConflitoSessao {
+  return {
+    erro: `Já existe uma sessão aberta de ${s.treinoNome}. Continue ou finalize essa antes.`,
+    sessaoAberta: { id: s.id, treinoId: s.treinoId, treinoNome: s.treinoNome, data: s.data },
+  };
+}
+
+export function criarApp({ auth, repositorio = criarRepositorio, agora = () => new Date() }: Dependencias = {}) {
+  const hoje = () => dataLocal(agora());
+
+  return (
+    new Hono<Ambiente>()
+      .basePath("/api")
+      .get("/saude", (c) => c.json({ ok: true }))
+      // A ordem importa: só /saude fica aberta. Rotas novas entram depois desta linha.
+      .use(autenticar(auth))
+
+      .get("/hoje", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const data = hoje();
+        const ciclo = await repo.cicloAtual(u, data);
+        if (!ciclo) return c.json({ erro: SEM_CICLO }, 409);
+        const segunda = segundaDaSemana(data);
+        const [treinos, sessaoAberta, finalizadasNaSemana] = await Promise.all([
+          repo.treinosDoCiclo(u, ciclo.id),
+          repo.sessaoAberta(u),
+          repo.finalizadasEntre(u, segunda, somarDias(segunda, 6)),
+        ]);
+        return c.json(montarHoje({ hoje: data, ciclo, treinos, sessaoAberta, finalizadasNaSemana }), 200);
+      })
+
+      .get("/treinos/:id", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const treinoId = lerId(c.req.param("id"));
+        const data = hoje();
+        const ciclo = await repo.cicloAtual(u, data);
+        if (!ciclo) return c.json({ erro: SEM_CICLO }, 409);
+        const treino = treinoId === null ? null : await repo.treinoDoCiclo(treinoId, ciclo.id);
+        if (!treino) return c.json({ erro: "Treino não encontrado." }, 404);
+
+        const [itens, opcoes, sessaoAberta] = await Promise.all([
+          repo.itensDoTreino(treino.id),
+          repo.opcoesDoTreino(treino.id),
+          repo.sessaoAberta(u),
+        ]);
+        const exercicioIds = [...new Set(opcoes.map((o) => o.exercicioId))];
+        const ultimas = escolherUltimasSessoes(await repo.candidatasUltima(u, exercicioIds));
+        const sessoes = [...new Set([...ultimas.values()].map((l) => l.sessaoId))];
+        const deste = sessaoAberta?.treinoId === treino.id ? sessaoAberta : null;
+        const series = await repo.seriesDasSessoes(u, deste ? [...sessoes, deste.id] : sessoes);
+
+        return c.json(
+          montarTreino({
+            hoje: data,
+            ciclo,
+            treino,
+            itens,
+            opcoes,
+            ultimas,
+            seriesUltimas: series,
+            sessaoAberta: deste,
+            seriesAbertas: series,
+          }),
+          200,
+        );
+      })
+
+      .post("/sessoes", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const corpo = await c.req.json<unknown>().catch(() => null);
+        const treinoId = (corpo as { treinoId?: unknown } | null)?.treinoId;
+        if (!Number.isInteger(treinoId) || (treinoId as number) <= 0) {
+          return c.json({ erro: "treinoId deve ser um inteiro maior que 0." }, 400);
+        }
+        const data = hoje();
+        const ciclo = await repo.cicloAtual(u, data);
+        if (!ciclo) return c.json({ erro: SEM_CICLO }, 409);
+        const treino = await repo.treinoDoCiclo(treinoId as number, ciclo.id);
+        if (!treino) return c.json({ erro: "Treino não encontrado." }, 404);
+
+        const decisao = decidirAbertura(await repo.sessaoAberta(u), treino.id, data);
+        if (decisao.tipo === "conflito") return c.json(conflito(decisao.sessao), 409);
+        if (decisao.tipo === "reaproveitar") {
+          const { id, treinoId: t, data: d } = decisao.sessao;
+          return c.json({ id, treinoId: t, data: d } satisfies RespostaSessao, 200);
+        }
+        try {
+          const nova = await repo.abrirSessao(u, treino.id, data);
+          return c.json({ id: nova.id, treinoId: nova.treinoId, data: nova.data } satisfies RespostaSessao, 201);
+        } catch (e) {
+          // Outra requisição abriu uma sessão entre a checagem e o insert: o índice
+          // sessao_aberta_unq é a garantia final.
+          if (!ehConflitoSessaoAberta(e)) throw e;
+          const aberta = await repo.sessaoAberta(u);
+          if (aberta) return c.json(conflito(aberta), 409);
+          return c.json({ erro: "Já existe uma sessão aberta." }, 409);
+        }
+      })
+
+      .put("/sessoes/:id/series", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const sessaoId = lerId(c.req.param("id"));
+        const sessao = sessaoId === null ? null : await repo.sessaoDoUsuario(u, sessaoId);
+        if (!sessao) return c.json({ erro: "Sessão não encontrada." }, 404);
+
+        const lida = lerEntradaSerie(await c.req.json<unknown>().catch(() => null));
+        if (!lida.ok) return c.json({ erro: lida.erro }, 400);
+        const entrada = lida.entrada;
+
+        const [item, opcoes, series] = await Promise.all([
+          repo.item(entrada.itemId),
+          repo.opcoesDoTreino(sessao.treinoId),
+          repo.seriesDasSessoes(u, [sessao.id]),
+        ]);
+        const recusa = validarSerie(entrada, {
+          sessao,
+          item,
+          opcoes: opcoes.filter((o) => o.itemId === entrada.itemId),
+          seriesDoItem: series.filter((s) => s.itemId === entrada.itemId),
+        });
+        if (recusa) return c.json({ erro: recusa.erro }, recusa.status);
+
+        const s = await repo.upsertSerie(sessao.id, entrada);
+        const { sessaoId: _, ...gravada } = s;
+        return c.json(gravada satisfies SerieGravada, 200);
+      })
+
+      .delete("/sessoes/:id/series/:serieId", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const sessaoId = lerId(c.req.param("id"));
+        const serieId = lerId(c.req.param("serieId"));
+        const sessao = sessaoId === null ? null : await repo.sessaoDoUsuario(u, sessaoId);
+        if (!sessao) return c.json({ erro: "Sessão não encontrada." }, 404);
+        if (sessao.finalizadaEm !== null) return c.json({ erro: "A sessão já foi finalizada." }, 400);
+        if (serieId === null || !(await repo.apagarSerie(u, sessao.id, serieId))) {
+          return c.json({ erro: "Série não encontrada." }, 404);
+        }
+        return c.body(null, 204);
+      })
+
+      .post("/sessoes/:id/finalizar", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const sessaoId = lerId(c.req.param("id"));
+        const sessao = sessaoId === null ? null : await repo.sessaoDoUsuario(u, sessaoId);
+        if (!sessao) return c.json({ erro: "Sessão não encontrada." }, 404);
+        if (sessao.finalizadaEm !== null) return c.json({ erro: "A sessão já foi finalizada." }, 400);
+
+        const [itens, opcoes, series] = await Promise.all([
+          repo.itensDoTreino(sessao.treinoId),
+          repo.opcoesDoTreino(sessao.treinoId),
+          repo.seriesDasSessoes(u, [sessao.id]),
+        ]);
+        const finalizada = await repo.finalizarSessao(u, sessao.id);
+        if (!finalizada?.finalizadaEm) return c.json({ erro: "A sessão já foi finalizada." }, 400);
+        return c.json(
+          {
+            id: finalizada.id,
+            finalizadaEm: finalizada.finalizadaEm,
+            faltam: faltamNaSessao(itens, opcoes, series),
+          } satisfies RespostaFinalizar,
+          200,
+        );
+      })
+  );
+}
+
+const app = criarApp();
+
+/** Tipo usado pelo cliente RPC do Hono (hono/client). */
+export type AppType = typeof app;
 
 export default app;

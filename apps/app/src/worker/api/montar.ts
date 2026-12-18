@@ -1,0 +1,152 @@
+import {
+  alvoRir,
+  cargaDaSessao,
+  diaDaSemana,
+  emAdaptacao,
+  type MetaItem,
+  semanaDoCiclo,
+  sugerirCarga,
+} from "@carga/domain";
+import type {
+  LinhaCandidata,
+  LinhaCiclo,
+  LinhaItem,
+  LinhaOpcao,
+  LinhaSerie,
+  LinhaSessaoAberta,
+  LinhaTreino,
+} from "./linhas";
+import { faltamNaSessao } from "./sessoes";
+import type { ItemDoTreino, OpcaoDoItem, RespostaHoje, RespostaTreino, SerieFeita, SerieGravada } from "./tipos";
+
+/** Posição na semana começando na segunda: seg = 0 ... dom = 6. */
+const ordemNaSemana = (dia: number) => (dia + 6) % 7;
+
+const unicos = <T>(xs: T[]) => [...new Set(xs)];
+
+export function montarHoje(p: {
+  hoje: string;
+  ciclo: LinhaCiclo;
+  treinos: LinhaTreino[];
+  sessaoAberta: LinhaSessaoAberta | null;
+  /** Sessões finalizadas da semana (segunda a domingo de hoje), pela data local. */
+  finalizadasNaSemana: { treinoId: number; data: string }[];
+}): RespostaHoje {
+  const semana = semanaDoCiclo(p.ciclo.dataInicio, p.hoje);
+  const dia = diaDaSemana(p.hoje);
+  const treinos = [...p.treinos].sort((a, b) => ordemNaSemana(a.diaSemana) - ordemNaSemana(b.diaSemana));
+  return {
+    data: p.hoje,
+    semana,
+    adaptacao: emAdaptacao(semana),
+    treinoDoDia: treinos.find((t) => t.diaSemana === dia)?.id ?? null,
+    treinos: treinos.map(({ id, nome, diaSemana, exercicios, ultimaData }) => ({
+      id,
+      nome,
+      diaSemana,
+      exercicios,
+      ultimaData,
+    })),
+    sessaoAberta: p.sessaoAberta,
+    finalizadasHoje: unicos(p.finalizadasNaSemana.filter((s) => s.data === p.hoje).map((s) => s.treinoId)),
+    diasFeitos: unicos(p.finalizadasNaSemana.map((s) => s.data)).sort(),
+  };
+}
+
+const ordemLado = (l: SerieFeita["lado"]) => (l === "E" ? 0 : l === "D" ? 1 : 0);
+
+function ordenarSeries<T extends SerieFeita>(series: T[]): T[] {
+  return [...series].sort((a, b) => a.numero - b.numero || ordemLado(a.lado) - ordemLado(b.lado));
+}
+
+const serieFeita = ({ numero, lado, carga, reps, rir }: LinhaSerie): SerieFeita => ({ numero, lado, carga, reps, rir });
+
+const serieGravada = (s: LinhaSerie): SerieGravada => ({
+  ...serieFeita(s),
+  id: s.id,
+  itemId: s.itemId,
+  exercicioId: s.exercicioId,
+});
+
+export function metaDoItem(item: LinhaItem): MetaItem {
+  return { series: item.series, repsMin: item.repsMin, repsMax: item.repsMax, rirMin: item.rirMin, rirMax: item.rirMax };
+}
+
+function montarOpcao(
+  item: LinhaItem,
+  opcao: LinhaOpcao,
+  ultima: LinhaCandidata | undefined,
+  seriesUltimas: LinhaSerie[],
+): OpcaoDoItem {
+  const { exercicioId, nome, padrao, tipoCarga, porLado, incremento } = opcao;
+  const base = { exercicioId, nome, padrao, tipoCarga, porLado, incremento };
+  if (!ultima) return { ...base, ultima: null, sugestao: null };
+
+  const series = ordenarSeries(
+    seriesUltimas.filter((s) => s.sessaoId === ultima.sessaoId && s.exercicioId === exercicioId).map(serieFeita),
+  );
+  // A semana é a da data da última sessão, no ciclo dela, não a de hoje.
+  const semanaDaSessao = semanaDoCiclo(ultima.cicloDataInicio, ultima.data);
+  return {
+    ...base,
+    ultima: { data: ultima.data, series, carga: cargaDaSessao(series, tipoCarga) },
+    sugestao: sugerirCarga(metaDoItem(item), { tipoCarga, porLado, incremento }, series, semanaDaSessao),
+  };
+}
+
+export function montarTreino(p: {
+  hoje: string;
+  ciclo: LinhaCiclo;
+  treino: { id: number; nome: string; diaSemana: number };
+  itens: LinhaItem[];
+  opcoes: LinhaOpcao[];
+  /** Resultado de escolherUltimasSessoes. */
+  ultimas: Map<number, LinhaCandidata>;
+  /** Séries das sessões em `ultimas` (podem vir com outros exercícios, são filtradas aqui). */
+  seriesUltimas: LinhaSerie[];
+  sessaoAberta: { id: number; treinoId: number; data: string } | null;
+  seriesAbertas: LinhaSerie[];
+}): RespostaTreino {
+  const semana = semanaDoCiclo(p.ciclo.dataInicio, p.hoje);
+  const itens = [...p.itens].sort((a, b) => a.ordem - b.ordem);
+
+  const itensResposta: ItemDoTreino[] = itens.map((item) => {
+    const rir = alvoRir(metaDoItem(item), semana);
+    const opcoes = p.opcoes
+      .filter((o) => o.itemId === item.id)
+      .sort((a, b) => Number(b.padrao) - Number(a.padrao))
+      .map((o) => montarOpcao(item, o, p.ultimas.get(o.exercicioId), p.seriesUltimas));
+    return {
+      id: item.id,
+      ordem: item.ordem,
+      meta: {
+        series: item.series,
+        repsMin: item.repsMin,
+        repsMax: item.repsMax,
+        rir,
+        descanso: { minSeg: item.descansoMinSeg, maxSeg: item.descansoMaxSeg },
+        observacao: item.observacao,
+      },
+      opcoes,
+    };
+  });
+
+  const aberta = p.sessaoAberta?.treinoId === p.treino.id ? p.sessaoAberta : null;
+  const seriesAbertas = aberta ? p.seriesAbertas.filter((s) => s.sessaoId === aberta.id) : [];
+
+  return {
+    id: p.treino.id,
+    nome: p.treino.nome,
+    diaSemana: p.treino.diaSemana,
+    semana,
+    itens: itensResposta,
+    sessaoAberta: aberta
+      ? {
+          id: aberta.id,
+          data: aberta.data,
+          faltam: faltamNaSessao(itens, p.opcoes, seriesAbertas),
+          series: ordenarSeries(seriesAbertas.map(serieGravada)).sort((a, b) => a.itemId - b.itemId),
+        }
+      : null,
+  };
+}

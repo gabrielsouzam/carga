@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dataLocal, diaDaSemana } from "./datas";
+import { dataLocal, diaDaSemana, segundaDaSemana, somarDias } from "./datas";
 
 describe("dataLocal", () => {
   it("às 23h30 de segunda em Fortaleza ainda é segunda, mesmo sendo terça em UTC", () => {
@@ -44,5 +44,22 @@ describe("diaDaSemana", () => {
 
   it("recusa data inválida", () => {
     expect(() => diaDaSemana("amanhã")).toThrow();
+  });
+});
+
+describe("somarDias e segundaDaSemana", () => {
+  it("soma dias atravessando mês e ano", () => {
+    expect(somarDias("2026-12-31", 1)).toBe("2027-01-01");
+    expect(somarDias("2027-03-01", -1)).toBe("2027-02-28");
+  });
+
+  it.each([
+    ["2026-12-14", "2026-12-14"],
+    ["2026-12-17", "2026-12-14"],
+    ["2026-12-20", "2026-12-14"],
+    ["2026-12-21", "2026-12-21"],
+    ["2027-01-01", "2026-12-28"],
+  ])("a semana de %s começa em %s", (data, segunda) => {
+    expect(segundaDaSemana(data)).toBe(segunda);
   });
 });

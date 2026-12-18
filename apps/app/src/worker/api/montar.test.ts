@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import { candidata, item, opcao, serie } from "./fixtures";
+import { montarHoje, montarTreino } from "./montar";
+import { escolherUltimasSessoes } from "./ultima-sessao";
+
+const ciclo = { id: 1, dataInicio: "2026-12-14" };
+const treino = { id: 2, nome: "Superior A", diaSemana: 2 };
+
+function montar(p: Partial<Parameters<typeof montarTreino>[0]> = {}) {
+  return montarTreino({
+    hoje: "2026-12-28",
+    ciclo,
+    treino,
+    itens: [item({ treinoId: 2 })],
+    opcoes: [opcao()],
+    ultimas: new Map(),
+    seriesUltimas: [],
+    sessaoAberta: null,
+    seriesAbertas: [],
+    ...p,
+  });
+}
+
+const tresNoTopo = (sessaoId: number, rir: number, carga = 60) =>
+  [1, 2, 3].map((numero) => serie({ sessaoId, numero, carga, reps: 12, rir }));
+
+describe("montarTreino", () => {
+  it("usa o RIR alvo da semana de hoje na meta", () => {
+    expect(montar({ hoje: "2026-12-21" }).itens[0]!.meta.rir).toEqual({ min: 2, max: 3 });
+    expect(montar({ hoje: "2026-12-28" }).itens[0]!.meta.rir).toEqual({ min: 1, max: 2 });
+  });
+
+  describe("na virada da semana 2 para a 3, a sugestão usa a semana da última sessão", () => {
+    // Sessão no domingo 27/12 (semana 2), hoje segunda 28/12 (semana 3).
+    const ultimas = escolherUltimasSessoes([candidata({ sessaoId: 5, data: "2026-12-27" })]);
+
+    it("RIR 1 na semana 2 ficou abaixo do alvo 2 a 3: não sugere, embora hoje o alvo seja 1 a 2", () => {
+      const r = montar({ ultimas, seriesUltimas: tresNoTopo(5, 1) });
+      expect(r.semana).toBe(3);
+      expect(r.itens[0]!.opcoes[0]!.sugestao).toBeNull();
+    });
+
+    it("RIR 2 na semana 2 sugere subir", () => {
+      const r = montar({ ultimas, seriesUltimas: tresNoTopo(5, 2) });
+      expect(r.itens[0]!.opcoes[0]!.sugestao).toEqual({ cargaAtual: 60, novaCarga: 62.5, direcao: "subir" });
+    });
+
+    it("usa a data_inicio do ciclo da sessão, não a do ciclo atual", () => {
+      // A sessão foi na semana 5 de um ciclo antigo: o alvo era o do plano (1 a 2).
+      const antigas = escolherUltimasSessoes([
+        candidata({ sessaoId: 5, data: "2026-12-13", cicloDataInicio: "2026-11-09" }),
+      ]);
+      const r = montar({ hoje: "2026-12-15", ultimas: antigas, seriesUltimas: tresNoTopo(5, 1) });
+      expect(r.itens[0]!.opcoes[0]!.sugestao?.novaCarga).toBe(62.5);
+    });
+  });
+
+  it("monta a última sessão com a carga da sessão e as séries em ordem", () => {
+    const graviton = opcao({ exercicioId: 30, nome: "Barra fixa no graviton", tipoCarga: "assistida", incremento: 5 });
+    const ultimas = escolherUltimasSessoes([candidata({ exercicioId: 30, sessaoId: 8 })]);
+    const series = [
+      serie({ sessaoId: 8, exercicioId: 30, numero: 2, carga: 30 }),
+      serie({ sessaoId: 8, exercicioId: 30, numero: 1, carga: 25 }),
+      serie({ sessaoId: 8, exercicioId: 99, numero: 1, carga: 1 }),
+    ];
+    const op = montar({ opcoes: [graviton], ultimas, seriesUltimas: series }).itens[0]!.opcoes[0]!;
+    expect(op.ultima?.series.map((s) => s.numero)).toEqual([1, 2]);
+    expect(op.ultima?.carga).toBe(30);
+  });
+
+  it("põe a opção padrão primeiro e não traz última sessão de opção sem histórico", () => {
+    const r = montar({
+      opcoes: [opcao({ exercicioId: 11, nome: "Hack", padrao: false }), opcao({ exercicioId: 10, padrao: true })],
+    });
+    expect(r.itens[0]!.opcoes.map((o) => o.exercicioId)).toEqual([10, 11]);
+    expect(r.itens[0]!.opcoes[1]).toMatchObject({ ultima: null, sugestao: null });
+  });
+
+  it("traz a sessão aberta só se for deste treino, com as séries que faltam", () => {
+    const seriesAbertas = [serie({ sessaoId: 9, numero: 1 })];
+    const deste = montar({ sessaoAberta: { id: 9, treinoId: 2, data: "2026-12-28" }, seriesAbertas });
+    expect(deste.sessaoAberta).toMatchObject({ id: 9, faltam: 2 });
+    expect(deste.sessaoAberta?.series).toHaveLength(1);
+
+    const deOutro = montar({ sessaoAberta: { id: 9, treinoId: 3, data: "2026-12-28" }, seriesAbertas });
+    expect(deOutro.sessaoAberta).toBeNull();
+  });
+});
+
+describe("montarHoje", () => {
+  const treinos = [
+    { id: 4, nome: "Inferior B", diaSemana: 6, exercicios: 6, ultimaData: null },
+    { id: 1, nome: "Inferior A", diaSemana: 1, exercicios: 6, ultimaData: "2026-12-14" },
+    { id: 3, nome: "Superior B", diaSemana: 5, exercicios: 7, ultimaData: null },
+    { id: 2, nome: "Superior A", diaSemana: 2, exercicios: 7, ultimaData: null },
+  ];
+  const base = { ciclo, treinos, sessaoAberta: null, finalizadasNaSemana: [] };
+
+  it("acha o treino do dia, ordena de segunda a sábado e calcula a semana", () => {
+    const r = montarHoje({ ...base, hoje: "2026-12-15" });
+    expect(r.treinoDoDia).toBe(2);
+    expect(r.treinos.map((t) => t.id)).toEqual([1, 2, 3, 4]);
+    expect(r).toMatchObject({ semana: 1, adaptacao: true });
+  });
+
+  it.each(["2026-12-16", "2026-12-17", "2026-12-20"])("não tem treino do dia em %s", (hoje) => {
+    expect(montarHoje({ ...base, hoje }).treinoDoDia).toBeNull();
+  });
+
+  it("feito hoje e dias feitos vêm da data local da sessão", () => {
+    const r = montarHoje({
+      ...base,
+      hoje: "2026-12-15",
+      finalizadasNaSemana: [
+        { treinoId: 1, data: "2026-12-14" },
+        { treinoId: 2, data: "2026-12-15" },
+        { treinoId: 2, data: "2026-12-15" },
+      ],
+    });
+    expect(r.finalizadasHoje).toEqual([2]);
+    expect(r.diasFeitos).toEqual(["2026-12-14", "2026-12-15"]);
+  });
+});

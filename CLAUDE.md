@@ -69,7 +69,7 @@ Exercícios por lado (búlgaro, elevação lateral no cabo) registram cada séri
 
 A carga que representa uma sessão no histórico é a menor carga entre as séries; na carga assistida é a maior assistência (`cargaDaSessao`).
 
-O usuário pode finalizar um treino com séries faltando. Nesse caso a tela avisa antes, e a sessão incompleta não gera sugestão de aumento.
+O usuário pode finalizar um treino com séries faltando. Nesse caso a tela avisa antes, e a sessão incompleta não gera sugestão de aumento. As séries planejadas de um item contam os dois lados nos exercícios por lado (`seriesPlanejadas`, `seriesQueFaltam`).
 
 ## Banco (D1 + Drizzle)
 
@@ -79,6 +79,10 @@ Quando o plano mudar (troca de exercícios a cada 8 a 12 semanas), crie um ciclo
 
 Datas são texto `YYYY-MM-DD` no fuso do usuário (America/Fortaleza). Os instantes `criado_em` e `finalizada_em` são texto em UTC, no formato de `CURRENT_TIMESTAMP`. A sugestão de carga não é salva: é calculada ao abrir o treino.
 
+`finalizada_em` só diz se a sessão terminou. Tudo que é "feito em", "feito hoje" ou "feito na semana" (`finalizadasHoje`, `diasFeitos`, `ultimaData`) usa `sessao.data`, a data local, nunca a data de `finalizada_em`: ela está em UTC e vira o dia às 21h em Fortaleza.
+
+Num `select`, o Drizzle escreve as colunas sem o nome da tabela (`"id"`, não `"treino"."id"`). Numa subconsulta correlacionada isso aponta para a tabela de dentro, então nela os nomes vão escritos à mão e qualificados (veja `repositorio.ts`).
+
 Garantias por índice único: no máximo uma sessão aberta por usuário (`sessao_aberta_unq`), uma série por sessão, item, número e lado, inclusive com lado nulo (`serie_unq`), e no máximo uma opção padrão por item (`opcao_item_padrao_unq`).
 
 Em índice de expressão no schema, evite vírgula: o drizzle-kit 0.31 corta a expressão nela e gera SQL inválido. Por isso `serie_unq` usa `case when` em vez de `coalesce`.
@@ -86,6 +90,25 @@ Em índice de expressão no schema, evite vírgula: o drizzle-kit 0.31 corta a e
 Toda consulta de sessão e série filtra por `usuario_id`.
 
 Fluxo de migração: altere o schema, rode `pnpm --filter @carga/db generate --name <descricao>` e depois `db:migrate:local`. O Wrangler lê as migrações de `packages/db/migrations` pelo `migrations_dir` do `wrangler.json`.
+
+## API
+
+Rotas em `apps/app/src/worker/index.ts`, todas encadeadas em `criarApp()` depois do `.use(autenticar())`. `criarApp({ auth, repositorio, agora })` recebe dependências para os testes (`rotas.test.ts`, com repositório falso). O `default` é `criarApp()`.
+
+- `GET /api/hoje`: data local, semana do ciclo, adaptação, treino do dia (`null` na quarta, quinta e domingo), os 4 treinos com a última data, a sessão aberta (com `data`), `finalizadasHoje` e `diasFeitos` da semana de segunda a domingo.
+- `GET /api/treinos/:id`: itens em ordem com a meta (RIR alvo de hoje), as opções com a última sessão, `cargaDaSessao` e `sugerirCarga`, e a sessão aberta se for deste treino (com `faltam`).
+- `POST /api/sessoes` `{ treinoId }`: 201 com a sessão nova; 200 se já houver uma aberta deste treino com a data de hoje; 409 `{ erro, sessaoAberta: { id, treinoId, treinoNome, data } }` se houver uma aberta de outro treino ou de outro dia (mesmo do mesmo treino). Nada é finalizado nem apagado automaticamente. Erro do `sessao_aberta_unq` também vira 409.
+- `PUT /api/sessoes/:id/series`: grava ou corrige uma série com upsert pela chave do `serie_unq`. 400 com mensagem em português para entrada inválida; 409 se o item já tem séries de outra variação nesta sessão (uma sessão não mistura variações no mesmo item; corrigir a própria vaga trocando a variação é permitido).
+- `DELETE /api/sessoes/:id/series/:serieId`: só com a sessão aberta.
+- `POST /api/sessoes/:id/finalizar`: grava `finalizada_em` e devolve `faltam`. Não bloqueia: o aviso é da tela.
+
+Regras das rotas:
+
+- O ciclo atual é o do usuário com `data_fim` nula e a maior `data_inicio` que não esteja no futuro. Sem ele, as rotas respondem 409 pedindo o seed. Um treino fora do ciclo atual responde 404.
+- Sessão de outro usuário responde 404, não 403: o repositório filtra por `usuario_id` e ela simplesmente não existe.
+- A "última sessão" de um exercício é a última finalizada do usuário com séries daquele `exercicio_id`, em qualquer treino e ciclo, ordenada por data, `criado_em` e id (`escolherUltimasSessoes`).
+- As consultas ficam em `src/worker/repositorio.ts`. A montagem das respostas e a validação ficam em funções puras em `src/worker/api/`, testadas sem D1. Os tipos das respostas ficam em `src/worker/api/tipos.ts`, que não pode depender de `Env`.
+- O frontend chama a API com `fetch` (`src/react-app/api.ts`) e os tipos de `api/tipos.ts`, não com `hono/client`. Importar o `AppType` no `tsconfig.app` arrastaria os tipos do runtime do Worker, que brigam com a lib DOM. O `AppType` continua exportado.
 
 ## Autenticação
 
