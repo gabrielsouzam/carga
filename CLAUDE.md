@@ -73,11 +73,13 @@ A carga que representa uma sessão no histórico é a menor carga entre as séri
 
 No histórico, `subiu` é `houveProgressao` da sessão contra a sessão finalizada anterior do mesmo exercício, ou seja, da mesma variação: o hack só compara com o hack. Na assistida, subir é diminuir a assistência. A sessão aberta aparece no topo, marcada como em andamento, sem `subiu`, e nunca serve de anterior.
 
+Atividades: corrida e futebol (`atividades.ts`) são registradas depois, com tipo, data editável, duração em minutos (inteiro de 1 a 600), distância (só na corrida e opcional, maior que 0 e até 100 km), esforço percebido (inteiro de 0 a 10, opcional) e observação. A data não pode estar no futuro em relação a hoje no fuso do usuário (`validarAtividade` recebe "hoje"). O ritmo é `ritmoSegPorKm`, em segundos por km, e só existe com distância. O dia planejado vem de `atividadePlanejada`: quarta é corrida, quinta é futebol, domingo é descanso e os outros dias são de musculação (`null`). Atividades não têm séries e não entram em progressão, sugestão, "última sessão", histórico de exercício nem `diasFeitos`.
+
 O usuário pode finalizar um treino com séries faltando. Nesse caso a tela avisa antes, e a sessão incompleta não gera sugestão de aumento. As séries planejadas de um item contam os dois lados nos exercícios por lado (`seriesPlanejadas`, `seriesQueFaltam`).
 
 ## Banco (D1 + Drizzle)
 
-Schema em `packages/db/src/schema.ts`. As tabelas `ciclo`, `treino`, `item_treino`, `exercicio` e `opcao_item` guardam o plano, o que deveria ser feito. As tabelas `sessao` e `serie` guardam o registro, o que foi feito.
+Schema em `packages/db/src/schema.ts`. As tabelas `ciclo`, `treino`, `item_treino`, `exercicio` e `opcao_item` guardam o plano, o que deveria ser feito. As tabelas `sessao` e `serie` guardam o registro, o que foi feito. A tabela `atividade` guarda a corrida e o futebol (`tipo`, `data`, `duracao_min`, `distancia_km` nula no futebol, `esforco` e `observacao`), com índice em (`usuario_id`, `data`). Ela só referencia `usuario`, e a validação fica no domain, sem CHECK no banco. O seed não apaga nem cria atividades, e a guarda dele continua olhando só para `sessao`, porque recriar o plano não afeta as atividades.
 
 `exercicio.nome_curto` é o nome dos chips de variação ("Livre", "Hack"), definido em `plano.ts`. Pode ser nulo: a API devolve o nome inteiro no lugar.
 
@@ -93,7 +95,7 @@ Garantias por índice único: no máximo uma sessão aberta por usuário (`sessa
 
 Em índice de expressão no schema, evite vírgula: o drizzle-kit 0.31 corta a expressão nela e gera SQL inválido. Por isso `serie_unq` usa `case when` em vez de `coalesce`.
 
-Toda consulta de sessão e série filtra por `usuario_id`.
+Toda consulta de sessão, série e atividade filtra por `usuario_id`.
 
 Fluxo de migração: altere o schema, rode `pnpm --filter @carga/db generate --name <descricao>` e depois `db:migrate:local`. O Wrangler lê as migrações de `packages/db/migrations` pelo `migrations_dir` do `wrangler.json`.
 
@@ -101,7 +103,7 @@ Fluxo de migração: altere o schema, rode `pnpm --filter @carga/db generate --n
 
 Rotas em `apps/app/src/worker/index.ts`, todas encadeadas em `criarApp()` depois do `.use(autenticar())`. `criarApp({ auth, repositorio, agora })` recebe dependências para os testes (`rotas.test.ts`, com repositório falso). O `default` é `criarApp()`.
 
-- `GET /api/hoje`: data local, semana do ciclo, adaptação, treino do dia (`null` na quarta, quinta e domingo), os 4 treinos com a última data, a sessão aberta (com `data`), `finalizadasHoje` e `diasFeitos` da semana de segunda a domingo.
+- `GET /api/hoje`: data local, semana do ciclo, adaptação, treino do dia (`null` na quarta, quinta e domingo), os 4 treinos com a última data, a sessão aberta (com `data`), `finalizadasHoje`, `diasFeitos` (só musculação) e `atividadesDaSemana`, todos da semana de segunda a domingo. A faixa da semana marca um dia como feito com qualquer um dos dois (`diaFeito`).
 - `GET /api/treinos/:id`: itens em ordem com a meta (RIR alvo de hoje), as opções com `nomeCurto`, a última sessão, `cargaDaSessao` e `sugerirCarga` (avaliada com a meta do item da última sessão, buscado com `itensPorId` quando é de outro treino ou ciclo), a sessão aberta se for deste treino (com `faltam` e `observacao`) e `finalizadaHoje` (`{ id, observacao }` da última sessão finalizada deste treino com a data de hoje, para o modo só leitura).
 - `POST /api/sessoes` `{ treinoId }`: 201 com a sessão nova; 200 se já houver uma aberta deste treino com a data de hoje; 409 `{ erro, sessaoAberta: { id, treinoId, treinoNome, data } }` se houver uma aberta de outro treino ou de outro dia (mesmo do mesmo treino). Nada é finalizado nem apagado automaticamente. Erro do `sessao_aberta_unq` também vira 409.
 - `PUT /api/sessoes/:id/series`: grava ou corrige uma série com upsert pela chave do `serie_unq`. 400 com mensagem em português para entrada inválida; 409 se o item já tem séries de outra variação nesta sessão (uma sessão não mistura variações no mesmo item; corrigir a própria vaga trocando a variação é permitido).
@@ -109,6 +111,11 @@ Rotas em `apps/app/src/worker/index.ts`, todas encadeadas em `criarApp()` depois
 - `POST /api/sessoes/:id/finalizar`: grava `finalizada_em` e devolve `faltam`. Não bloqueia: o aviso é da tela.
 - `PATCH /api/sessoes/:id` `{ observacao }`: grava a observação da sessão, aberta ou finalizada (é só uma anotação). O texto é aparado, vazio vira `null`, mais de 1000 caracteres é 400.
 - `GET /api/historico?exercicios=10,11`: `{ entradas }`, uma por sessão e exercício, das sessões do usuário com séries desses exercícios, em qualquer treino e ciclo, da mais recente para a mais antiga (a aberta no topo). Cada uma tem `sessaoId`, `data`, `treinoNome`, `exercicioId`, `nome`, `nomeCurto`, `tipoCarga`, `observacao`, as séries por número e lado, `carga` (`cargaDaSessao`), `subiu`, `cargaAnterior` e `emAndamento`. De 1 a 10 ids inteiros positivos, senão 400; exercício que não existe ou nunca foi feito dá lista vazia. Montagem em `api/historico.ts`. Não há paginação no MVP: o app é pessoal e um ano de treino dá umas 100 sessões por exercício.
+- `GET /api/atividades?de=YYYY-MM-DD&ate=YYYY-MM-DD`: `{ atividades }` do usuário no intervalo, da mais recente para a mais antiga, cada uma com `ritmoSegKm`. O padrão são os últimos 30 dias até hoje; com só `de`, vai até hoje; com só `ate`, volta 30 dias. Data inválida, `de` depois de `ate` ou mais de 366 dias dão 400. Não depende do ciclo.
+- `POST /api/atividades`: 201 com a atividade. Sem `data`, usa hoje. 400 com mensagem em português.
+- `PATCH /api/atividades/:id`: corrige qualquer campo, inclusive data e tipo. Valida o resultado completo (`mesclarPatch`), então trocar uma corrida com distância para futebol exige mandar `distanciaKm: null`.
+- `DELETE /api/atividades/:id`: 204. A tela confirma antes.
+- Atividade de outro usuário responde 404. Leitura, validação e montagem ficam em `api/atividades.ts`.
 
 Regras das rotas:
 
@@ -116,7 +123,7 @@ Regras das rotas:
 - Sessão de outro usuário responde 404, não 403: o repositório filtra por `usuario_id` e ela simplesmente não existe.
 - A "última sessão" de um exercício é a última finalizada do usuário com séries daquele `exercicio_id`, em qualquer treino e ciclo, ordenada por data, `criado_em` e id (`escolherUltimasSessoes`).
 - As consultas ficam em `src/worker/repositorio.ts`. A montagem das respostas e a validação ficam em funções puras em `src/worker/api/`, testadas sem D1. Os tipos das respostas ficam em `src/worker/api/tipos.ts`, que não pode depender de `Env`.
-- As telas Treino, Registro e Histórico ficam em `src/react-app/telas/`. O Registro e o Histórico vivem dentro da tela Treino, que guarda a resposta do `GET /api/treinos/:id`, a variação escolhida por item, os rascunhos e a observação em edição; o `App.tsx` só alterna Hoje e Treino. Voltar do Histórico reabre o Registro do mesmo item sem perder nada. Os cálculos da tela (série ativa, pré-preenchimento, herança, textos, progresso, observação e filtro do histórico) ficam em funções puras com teste: `estado-treino.ts`, `estado-registro.ts` e `estado-historico.ts`. Uma série só aparece confirmada depois que o servidor aceita o `PUT`.
+- As telas Treino, Registro e Histórico ficam em `src/react-app/telas/`. O Registro e o Histórico vivem dentro da tela Treino, que guarda a resposta do `GET /api/treinos/:id`, a variação escolhida por item, os rascunhos e a observação em edição; o `App.tsx` alterna Hoje, Treino, Atividades (a lista dos últimos 30 dias) e o formulário de atividade (`FormAtividade`), que volta para a tela de onde foi aberto. Voltar do Histórico reabre o Registro do mesmo item sem perder nada. Os cálculos da tela (série ativa, pré-preenchimento, herança, textos, progresso, observação e filtro do histórico, e o dia planejado, os resumos e o formulário das atividades) ficam em funções puras com teste: `estado-treino.ts`, `estado-registro.ts`, `estado-historico.ts` e `estado-atividade.ts`. Uma série só aparece confirmada depois que o servidor aceita o `PUT`.
 - O frontend chama a API com `fetch` (`src/react-app/api.ts`) e os tipos de `api/tipos.ts`, não com `hono/client`. Importar o `AppType` no `tsconfig.app` arrastaria os tipos do runtime do Worker, que brigam com a lib DOM. O `AppType` continua exportado.
 
 ## Autenticação
@@ -144,7 +151,7 @@ MVP, nesta ordem:
 
 Os itens 1 a 6 estão feitos: o MVP está completo.
 
-Versão 2: registro de corrida e futebol (lançado depois, com data editável), volume semanal por músculo (série direta vale 1, indireta 0,5), avisos de deload (a cada 6 a 8 semanas ou carga caindo 2 semanas seguidas), dobras e circunferências, gráficos.
+Versão 2: registro de corrida e futebol (lançado depois, com data editável; feito), volume semanal por músculo (série direta vale 1, indireta 0,5), avisos de deload (a cada 6 a 8 semanas ou carga caindo 2 semanas seguidas), dobras e circunferências, gráficos.
 
 Fora do escopo: cronômetro de descanso, modo offline, cadastro de usuários pela interface, integração com Strava, nutrição, editor de planos.
 

@@ -174,7 +174,7 @@ describe("montarHoje", () => {
     { id: 3, nome: "Superior B", diaSemana: 5, exercicios: 7, ultimaData: null },
     { id: 2, nome: "Superior A", diaSemana: 2, exercicios: 7, ultimaData: null },
   ];
-  const base = { ciclo, treinos, sessaoAberta: null, finalizadasNaSemana: [] };
+  const base = { ciclo, treinos, sessaoAberta: null, finalizadasNaSemana: [], atividadesDaSemana: [] };
 
   it("acha o treino do dia, ordena de segunda a sábado e calcula a semana", () => {
     const r = montarHoje({ ...base, hoje: "2026-12-15" });
@@ -199,6 +199,24 @@ describe("montarHoje", () => {
     });
     expect(r.finalizadasHoje).toEqual([2]);
     expect(r.diasFeitos).toEqual(["2026-12-14", "2026-12-15"]);
+  });
+
+  it("devolve as atividades da semana com o ritmo, sem misturar com os dias feitos", () => {
+    const corrida = {
+      id: 8,
+      tipo: "corrida" as const,
+      data: "2026-12-16",
+      duracaoMin: 28,
+      distanciaKm: 5.2,
+      esforco: null,
+      observacao: null,
+      criadoEm: "2026-12-16 22:00:00",
+    };
+    const r = montarHoje({ ...base, hoje: "2026-12-17", atividadesDaSemana: [corrida] });
+    expect(r.diasFeitos).toEqual([]);
+    expect(r.atividadesDaSemana).toEqual([
+      { id: 8, tipo: "corrida", data: "2026-12-16", duracaoMin: 28, distanciaKm: 5.2, esforco: null, observacao: null, ritmoSegKm: 323 },
+    ]);
   });
 
   it("a sessão aberta não leva a observação para a resposta de Hoje", () => {

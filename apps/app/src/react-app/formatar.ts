@@ -1,4 +1,4 @@
-import { diaDaSemana, somarDias, type TipoCarga } from "@carga/domain";
+import { type AtividadePlanejada, diaDaSemana, somarDias, type TipoCarga } from "@carga/domain";
 
 /*
  * Formatação para a tela, em pt-BR. Datas chegam como YYYY-MM-DD (data local) e nunca
@@ -89,4 +89,30 @@ export function quandoFoiFeito(data: string | null, hoje: string): string {
   if (dias === 1) return "feito ontem";
   if (dias < 7) return `feito ${DIAS[diaDaSemana(data)]!.toLowerCase()}`;
   return `feito em ${dataCurta(data)}`;
+}
+
+/** "Corrida", "Futebol", "Folga". */
+export const NOME_ATIVIDADE: Record<AtividadePlanejada, string> = {
+  corrida: "Corrida",
+  futebol: "Futebol",
+  descanso: "Folga",
+};
+
+/** "5,2 km". */
+export function formatarDistancia(km: number): string {
+  return `${formatarNumero(km)} km`;
+}
+
+/** "28 min", "1 h", "1 h 05 min". */
+export function formatarDuracao(min: number): string {
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const resto = min % 60;
+  return resto === 0 ? `${h} h` : `${h} h ${String(resto).padStart(2, "0")} min`;
+}
+
+/** Segundos por km como "5:23/km". */
+export function formatarRitmo(segPorKm: number): string {
+  const min = Math.floor(segPorKm / 60);
+  return `${min}:${String(segPorKm % 60).padStart(2, "0")}/km`;
 }

@@ -1,4 +1,4 @@
-import type { Lado, TipoCarga } from "@carga/domain";
+import type { Lado, TipoAtividade, TipoCarga } from "@carga/domain";
 
 /*
  * Linhas já buscadas no banco, no formato que as funções puras de montagem recebem.
@@ -96,4 +96,15 @@ export interface LinhaHistorico extends LinhaSerie {
   nome: string;
   nomeCurto: string | null;
   tipoCarga: TipoCarga;
+}
+
+export interface LinhaAtividade {
+  id: number;
+  tipo: TipoAtividade;
+  data: string;
+  duracaoMin: number;
+  distanciaKm: number | null;
+  esforco: number | null;
+  observacao: string | null;
+  criadoEm: string;
 }

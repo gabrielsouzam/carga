@@ -1,4 +1,4 @@
-import type { FaixaRir, Lado, SugestaoCarga, TipoCarga } from "@carga/domain";
+import type { FaixaRir, Lado, SugestaoCarga, TipoAtividade, TipoCarga } from "@carga/domain";
 
 /*
  * Formato das respostas da API. O React importa os tipos daqui: este arquivo não pode
@@ -52,8 +52,10 @@ export interface RespostaHoje {
   sessaoAberta: SessaoAbertaResumo | null;
   /** Treinos com sessão finalizada com data de hoje. */
   finalizadasHoje: number[];
-  /** Datas, de segunda a domingo desta semana, com sessão finalizada. */
+  /** Datas, de segunda a domingo desta semana, com sessão finalizada. Só musculação. */
   diasFeitos: string[];
+  /** Corridas e futebóis de segunda a domingo desta semana, da mais recente para a mais antiga. */
+  atividadesDaSemana: AtividadeResposta[];
 }
 
 export interface UltimaSessao {
@@ -157,4 +159,23 @@ export interface RespostaHistorico {
 export interface RespostaObservacao {
   id: number;
   observacao: string | null;
+}
+
+/** Uma corrida ou um futebol. */
+export interface AtividadeResposta {
+  id: number;
+  tipo: TipoAtividade;
+  /** Data local. */
+  data: string;
+  duracaoMin: number;
+  distanciaKm: number | null;
+  esforco: number | null;
+  observacao: string | null;
+  /** ritmoSegPorKm: só na corrida com distância. */
+  ritmoSegKm: number | null;
+}
+
+export interface RespostaAtividades {
+  /** Da mais recente para a mais antiga. */
+  atividades: AtividadeResposta[];
 }

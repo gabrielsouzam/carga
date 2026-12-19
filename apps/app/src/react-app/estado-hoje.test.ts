@@ -11,6 +11,7 @@ const base: RespostaHoje = {
   sessaoAberta: null,
   finalizadasHoje: [],
   diasFeitos: [],
+  atividadesDaSemana: [],
 };
 const aberta = (treinoId: number, data = "2026-12-15") => ({ id: 5, treinoId, treinoNome: "x", data, series: 1 });
 

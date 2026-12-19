@@ -1,6 +1,7 @@
-import { diaDaSemana, segundaDaSemana, seriesPlanejadas, somarDias } from "@carga/domain";
+import { type TipoAtividade, diaDaSemana, segundaDaSemana, seriesPlanejadas, somarDias } from "@carga/domain";
 import { useCallback, useEffect, useState } from "react";
 import type {
+  AtividadeResposta,
   ConflitoSessao,
   RespostaFinalizar,
   RespostaHoje,
@@ -9,17 +10,27 @@ import type {
   SessaoAbertaResumo,
 } from "../../worker/api/tipos";
 import { pedir } from "../api";
+import {
+  diaFeito,
+  diaSemMusculacao,
+  resumoAtividade,
+  rotuloDiaSemTreino,
+  rotuloRegistrar,
+  tituloDia,
+} from "../estado-atividade";
 import { estadoHoje } from "../estado-hoje";
 import { DIAS, DIAS_CURTOS, dataPorExtenso, formatarCarga, rotuloCurtoTreino, rotuloDiaSessao } from "../formatar";
 import { FolhaTreinos } from "./FolhaTreinos";
 import { IconeCheck, IconeDescer, IconeInfo, IconeSubir } from "./icones";
 
-/** Atividades fora do MVP, só para a faixa da semana. */
-const OUTROS_DIAS: Record<number, string> = { 0: "Folga", 3: "Corrida", 4: "Futebol" };
+type Props = {
+  abrirTreino: (treinoId: number) => void;
+  abrirAtividades: () => void;
+  registrarAtividade: (tipo: TipoAtividade) => void;
+  editarAtividade: (a: AtividadeResposta) => void;
+};
 
-type Props = { abrirTreino: (treinoId: number) => void };
-
-export function Hoje({ abrirTreino }: Props) {
+export function Hoje({ abrirTreino, abrirAtividades, registrarAtividade, editarAtividade }: Props) {
   const [dados, setDados] = useState<RespostaHoje | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [escolhido, setEscolhido] = useState<number | null>(null);
@@ -106,6 +117,7 @@ export function Hoje({ abrirTreino }: Props) {
     await carregar();
   }
 
+  const semMusculacao = diaSemMusculacao(dados);
   const segunda = segundaDaSemana(dados.data);
   const semana = Array.from({ length: 7 }, (_, i) => somarDias(segunda, i));
 
@@ -120,23 +132,29 @@ export function Hoje({ abrirTreino }: Props) {
         {semana.map((data) => {
           const dia = diaDaSemana(data);
           const t = dados.treinos.find((x) => x.diaSemana === dia);
-          const feito = dados.diasFeitos.includes(data);
+          const feito = diaFeito(data, dados);
           const ehHoje = data === dados.data;
+          const outro = rotuloDiaSemTreino(data);
           return (
             <li
               key={data}
-              aria-label={`${DIAS[dia]}, ${t?.nome ?? OUTROS_DIAS[dia] ?? ""}${feito ? ", feito" : ""}${ehHoje ? ", hoje" : ""}`}
+              aria-label={`${DIAS[dia]}, ${t?.nome ?? outro ?? ""}${feito ? ", feito" : ""}${ehHoje ? ", hoje" : ""}`}
               aria-current={ehHoje ? "date" : undefined}
             >
               <span className="dia">{DIAS_CURTOS[dia]}</span>
               <span className={`caixa-dia${ehHoje ? " hoje" : ""}${feito ? " feito" : ""}${t ? " musculacao" : ""}`}>
-                <span className="rotulo">{t ? rotuloCurtoTreino(t.nome) : OUTROS_DIAS[dia]}</span>
+                <span className="rotulo">{t ? rotuloCurtoTreino(t.nome) : outro}</span>
                 {feito && <IconeCheck tamanho={14} />}
               </span>
             </li>
           );
         })}
       </ol>
+      <div className="faixa-acoes">
+        <button className="botao-link" onClick={abrirAtividades}>
+          Atividades
+        </button>
+      </div>
 
       {dados.adaptacao && (
         <p className="nota">
@@ -183,13 +201,21 @@ export function Hoje({ abrirTreino }: Props) {
             </button>
           </div>
         </>
+      ) : semMusculacao && semMusculacao.planejada !== "descanso" ? (
+        <DiaDeAtividade
+          tipo={semMusculacao.planejada}
+          registrada={semMusculacao.registrada}
+          registrar={() => registrarAtividade(semMusculacao.planejada as TipoAtividade)}
+          editar={editarAtividade}
+          escolherTreino={() => setEscolhendo(true)}
+        />
       ) : (
         <>
           <div className="titulo-treino">
             <h1>Sem musculação hoje</h1>
             <p className="secundario">
               {DIAS[diaDaSemana(dados.data)]} não tem treino de musculação no plano
-              {OUTROS_DIAS[diaDaSemana(dados.data)] ? ` (${OUTROS_DIAS[diaDaSemana(dados.data)]!.toLowerCase()})` : ""}.
+              {rotuloDiaSemTreino(dados.data) ? ` (${rotuloDiaSemTreino(dados.data)!.toLowerCase()})` : ""}.
             </p>
           </div>
           <div className="acoes">
@@ -215,6 +241,46 @@ export function Hoje({ abrirTreino }: Props) {
         />
       )}
     </main>
+  );
+}
+
+/** Quarta e quinta: o registro da corrida ou do futebol, e a musculação como alternativa. */
+function DiaDeAtividade(p: {
+  tipo: TipoAtividade;
+  registrada: AtividadeResposta | null;
+  registrar: () => void;
+  editar: (a: AtividadeResposta) => void;
+  escolherTreino: () => void;
+}) {
+  const { registrada } = p;
+  return (
+    <>
+      <div className="titulo-treino">
+        <h1>{tituloDia(p.tipo)}</h1>
+        {registrada ? (
+          <p className="resumo-atividade">
+            <IconeCheck tamanho={18} />
+            <span>{resumoAtividade(registrada)}</span>
+          </p>
+        ) : (
+          <p className="secundario">Registre depois de terminar, com a duração e o esforço.</p>
+        )}
+      </div>
+      <div className="acoes">
+        {registrada ? (
+          <button className="botao-contorno alto" onClick={() => p.editar(registrada)}>
+            Editar
+          </button>
+        ) : (
+          <button className="botao-principal" onClick={p.registrar}>
+            {rotuloRegistrar(p.tipo)}
+          </button>
+        )}
+        <button className="botao-secundario" onClick={p.escolherTreino}>
+          Escolher treino
+        </button>
+      </div>
+    </>
   );
 }
 

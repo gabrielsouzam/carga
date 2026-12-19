@@ -7,7 +7,9 @@ import {
   semanaDoCiclo,
   sugerirCarga,
 } from "@carga/domain";
+import { montarAtividade } from "./atividades";
 import type {
+  LinhaAtividade,
   LinhaCandidata,
   LinhaCiclo,
   LinhaItem,
@@ -31,6 +33,8 @@ export function montarHoje(p: {
   sessaoAberta: LinhaSessaoAberta | null;
   /** Sessões finalizadas da semana (segunda a domingo de hoje), pela data local. */
   finalizadasNaSemana: { treinoId: number; data: string }[];
+  /** Atividades da semana (segunda a domingo de hoje), da mais recente para a mais antiga. */
+  atividadesDaSemana: LinhaAtividade[];
 }): RespostaHoje {
   const semana = semanaDoCiclo(p.ciclo.dataInicio, p.hoje);
   const dia = diaDaSemana(p.hoje);
@@ -55,7 +59,9 @@ export function montarHoje(p: {
       series: p.sessaoAberta.series,
     },
     finalizadasHoje: unicos(p.finalizadasNaSemana.filter((s) => s.data === p.hoje).map((s) => s.treinoId)),
+    // Só musculação: as atividades vêm à parte, e a tela junta as duas na faixa da semana.
     diasFeitos: unicos(p.finalizadasNaSemana.map((s) => s.data)).sort(),
+    atividadesDaSemana: p.atividadesDaSemana.map(montarAtividade),
   };
 }
 

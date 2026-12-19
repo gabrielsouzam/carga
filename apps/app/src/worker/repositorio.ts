@@ -1,6 +1,8 @@
-import { ciclo, exercicio, itemTreino, opcaoItem, serie, sessao, treino } from "@carga/db";
+import { atividade, ciclo, exercicio, itemTreino, opcaoItem, serie, sessao, treino } from "@carga/db";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import type { CamposAtividade } from "./api/atividades";
 import type {
+  LinhaAtividade,
   LinhaCandidata,
   LinhaCiclo,
   LinhaHistorico,
@@ -57,6 +59,15 @@ export interface Repositorio {
   ): Promise<{ id: number; observacao: string | null } | null>;
   /** Uma linha por série dos exercícios, em qualquer treino e ciclo, abertas e finalizadas. */
   historico(usuarioId: number, exercicioIds: number[]): Promise<LinhaHistorico[]>;
+  /** Pela data local, da mais recente para a mais antiga. */
+  atividadesEntre(usuarioId: number, de: string, ate: string): Promise<LinhaAtividade[]>;
+  /** null se a atividade não for do usuário. */
+  atividade(usuarioId: number, atividadeId: number): Promise<LinhaAtividade | null>;
+  criarAtividade(usuarioId: number, dados: CamposAtividade): Promise<LinhaAtividade>;
+  /** Grava todos os campos. null se a atividade não for do usuário. */
+  atualizarAtividade(usuarioId: number, atividadeId: number, dados: CamposAtividade): Promise<LinhaAtividade | null>;
+  /** false se a atividade não for do usuário. */
+  apagarAtividade(usuarioId: number, atividadeId: number): Promise<boolean>;
 }
 
 const colunasSerie = {
@@ -90,6 +101,17 @@ const colunasItem = {
   descansoMinSeg: itemTreino.descansoMinSeg,
   descansoMaxSeg: itemTreino.descansoMaxSeg,
   observacao: itemTreino.observacao,
+};
+
+const colunasAtividade = {
+  id: atividade.id,
+  tipo: atividade.tipo,
+  data: atividade.data,
+  duracaoMin: atividade.duracaoMin,
+  distanciaKm: atividade.distanciaKm,
+  esforco: atividade.esforco,
+  observacao: atividade.observacao,
+  criadoEm: atividade.criadoEm,
 };
 
 type LinhaSerieSql = {
@@ -343,6 +365,47 @@ export function criarRepositorio(d1: D1Database): Repositorio {
         .innerJoin(treino, eq(treino.id, sessao.treinoId))
         .innerJoin(exercicio, eq(exercicio.id, serie.exercicioId))
         .where(and(eq(sessao.usuarioId, usuarioId), inArray(serie.exercicioId, exercicioIds)));
+    },
+
+    atividadesEntre(usuarioId, de, ate) {
+      return db
+        .select(colunasAtividade)
+        .from(atividade)
+        .where(and(eq(atividade.usuarioId, usuarioId), gte(atividade.data, de), lte(atividade.data, ate)))
+        .orderBy(desc(atividade.data), desc(atividade.criadoEm), desc(atividade.id));
+    },
+
+    async atividade(usuarioId, atividadeId) {
+      const [a] = await db
+        .select(colunasAtividade)
+        .from(atividade)
+        .where(and(eq(atividade.id, atividadeId), eq(atividade.usuarioId, usuarioId)));
+      return a ?? null;
+    },
+
+    async criarAtividade(usuarioId, dados) {
+      const [a] = await db
+        .insert(atividade)
+        .values({ usuarioId, ...dados })
+        .returning(colunasAtividade);
+      return a!;
+    },
+
+    async atualizarAtividade(usuarioId, atividadeId, dados) {
+      const [a] = await db
+        .update(atividade)
+        .set(dados)
+        .where(and(eq(atividade.id, atividadeId), eq(atividade.usuarioId, usuarioId)))
+        .returning(colunasAtividade);
+      return a ?? null;
+    },
+
+    async apagarAtividade(usuarioId, atividadeId) {
+      const apagadas = await db
+        .delete(atividade)
+        .where(and(eq(atividade.id, atividadeId), eq(atividade.usuarioId, usuarioId)))
+        .returning({ id: atividade.id });
+      return apagadas.length > 0;
     },
   };
 }

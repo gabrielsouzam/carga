@@ -1043,3 +1043,126 @@ button:disabled {
   color: var(--texto-secundario);
   white-space: pre-wrap;
 }
+
+/* Corrida e futebol. */
+.faixa-acoes {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.resumo-atividade {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--texto-2);
+}
+
+.resumo-atividade svg {
+  flex: none;
+  color: var(--destaque);
+}
+
+.tela.form-atividade {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-left: 16px;
+  padding-right: 16px;
+  padding-bottom: 0;
+}
+
+.campos-atividade {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.campo-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.campo-form input {
+  width: 100%;
+  min-height: var(--alvo-toque);
+  padding: 0 12px;
+  border: 1px solid var(--superficie-2);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  color: var(--texto);
+  font: inherit;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.campo-form input::placeholder {
+  color: var(--texto-apagado);
+}
+
+.par-campos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.esforco {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 64px;
+  gap: 8px;
+  align-items: center;
+}
+
+.esforco-valor {
+  font-size: 36px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.esforco-valor.dica {
+  color: var(--texto-apagado);
+}
+
+.limpar-esforco {
+  align-self: center;
+  color: var(--texto-secundario);
+  font-size: 14px;
+}
+
+.linha-atividade {
+  width: 100%;
+  min-height: 64px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 4px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.linha-atividade .textos {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.linha-atividade .nome {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.linha-atividade .meta {
+  font-size: 14px;
+  color: var(--texto-secundario);
+}
+
+.linha-atividade svg {
+  flex: none;
+  color: var(--texto-apagado);
+}

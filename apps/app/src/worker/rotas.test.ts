@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { item, opcao, sessao } from "./api/fixtures";
+import type { LinhaAtividade } from "./api/linhas";
 import type { Ambiente } from "./auth/middleware";
 import { criarApp } from "./index";
 import type { Repositorio } from "./repositorio";
@@ -44,6 +45,17 @@ const abertaDe = (p: { treinoId: number; data: string; treinoNome?: string }) =>
   observacao: null,
   ...p,
 });
+const linhaAtividade = (p: Partial<LinhaAtividade> = {}): LinhaAtividade => ({
+  id: 3,
+  tipo: "corrida",
+  data: "2026-12-16",
+  duracaoMin: 28,
+  distanciaKm: 5.2,
+  esforco: null,
+  observacao: null,
+  criadoEm: "2026-12-16 22:00:00",
+  ...p,
+});
 const corpoSerie = { itemId: 1, exercicioId: 10, numero: 1, lado: null, carga: 60, reps: 10, rir: 2 };
 
 beforeEach(() => {
@@ -63,6 +75,10 @@ describe("rotas", () => {
       ["POST", "/api/sessoes/1/finalizar"],
       ["PATCH", "/api/sessoes/1"],
       ["GET", "/api/historico?exercicios=10"],
+      ["GET", "/api/atividades"],
+      ["POST", "/api/atividades"],
+      ["PATCH", "/api/atividades/1"],
+      ["DELETE", "/api/atividades/1"],
     ]) {
       expect((await app.request(caminho!, { method: metodo }, env)).status, `${metodo} ${caminho}`).toBe(401);
     }
@@ -192,16 +208,25 @@ describe("rotas", () => {
 
   it("GET /api/hoje usa a data local e a semana de segunda a domingo", async () => {
     const finalizadasEntre = vi.fn(async () => []);
+    const atividadesEntre = vi.fn(async () => [linhaAtividade({ data: "2026-12-16" })]);
     const { pedir } = montar({
       cicloAtual: async () => ciclo,
       treinosDoCiclo: async () => [],
       sessaoAberta: async () => null,
       finalizadasEntre,
+      atividadesEntre,
     });
     const r = await pedir("/api/hoje");
     expect(r.status).toBe(200);
-    expect(await r.json()).toMatchObject({ data: "2026-12-17", treinoDoDia: null, semana: 1 });
+    expect(await r.json()).toMatchObject({
+      data: "2026-12-17",
+      treinoDoDia: null,
+      semana: 1,
+      diasFeitos: [],
+      atividadesDaSemana: [{ id: 3, data: "2026-12-16", ritmoSegKm: 323 }],
+    });
     expect(finalizadasEntre).toHaveBeenCalledWith(USUARIO, "2026-12-14", "2026-12-20");
+    expect(atividadesEntre).toHaveBeenCalledWith(USUARIO, "2026-12-14", "2026-12-20");
   });
 
   describe("PATCH /api/sessoes/:id", () => {
@@ -286,5 +311,115 @@ describe("rotas", () => {
   it("DELETE responde 400 com a sessão finalizada", async () => {
     const { pedir } = montar({ sessaoDoUsuario: async () => sessao({ finalizadaEm: "2026-12-17 20:00:00" }) });
     expect((await pedir("/api/sessoes/1/series/2", { method: "DELETE" })).status).toBe(400);
+  });
+
+  describe("atividades", () => {
+    it("GET usa os últimos 30 dias até hoje (data local) e monta o ritmo", async () => {
+      const atividadesEntre = vi.fn(async () => [linhaAtividade()]);
+      const { pedir } = montar({ atividadesEntre });
+      const r = await pedir("/api/atividades");
+      expect(r.status).toBe(200);
+      expect(await r.json()).toEqual({
+        atividades: [
+          { id: 3, tipo: "corrida", data: "2026-12-16", duracaoMin: 28, distanciaKm: 5.2, esforco: null, observacao: null, ritmoSegKm: 323 },
+        ],
+      });
+      expect(atividadesEntre).toHaveBeenCalledWith(USUARIO, "2026-11-18", "2026-12-17");
+    });
+
+    it("GET responde 400 com data inválida ou intervalo longo demais", async () => {
+      const { pedir } = montar();
+      const r = await pedir("/api/atividades?de=2026-13-01");
+      expect(r.status).toBe(400);
+      expect(await r.json()).toEqual({ erro: "de deve ser uma data AAAA-MM-DD." });
+      expect((await pedir("/api/atividades?de=2025-01-01&ate=2026-12-17")).status).toBe(400);
+    });
+
+    it("POST cria para o usuário logado e responde 201", async () => {
+      const criarAtividade = vi.fn(async (_u: number, d: Omit<LinhaAtividade, "id" | "criadoEm">) =>
+        linhaAtividade({ ...d, id: 12 }),
+      );
+      const { pedir, json } = montar({ criarAtividade });
+      const r = await pedir("/api/atividades", json("POST", { tipo: "futebol", data: "2026-12-15", duracaoMin: 90, esforco: 8 }));
+      expect(r.status).toBe(201);
+      expect(await r.json()).toMatchObject({ id: 12, tipo: "futebol", distanciaKm: null, ritmoSegKm: null });
+      expect(criarAtividade).toHaveBeenCalledWith(USUARIO, {
+        tipo: "futebol",
+        data: "2026-12-15",
+        duracaoMin: 90,
+        distanciaKm: null,
+        esforco: 8,
+        observacao: null,
+      });
+    });
+
+    it.each([
+      [{ tipo: "corrida", data: "2026-12-18", duracaoMin: 28 }, "A data não pode ser no futuro."],
+      [{ tipo: "futebol", duracaoMin: 90, distanciaKm: 6 }, "O futebol não tem distância."],
+      [{ tipo: "corrida", duracaoMin: 0 }, "A duração deve ser um número inteiro de 1 a 600 minutos."],
+    ])("POST %j responde 400 em português, sem gravar", async (corpo, erro) => {
+      const criarAtividade = vi.fn();
+      const { pedir, json } = montar({ criarAtividade });
+      const r = await pedir("/api/atividades", json("POST", corpo));
+      expect(r.status).toBe(400);
+      expect(await r.json()).toEqual({ erro });
+      expect(criarAtividade).not.toHaveBeenCalled();
+    });
+
+    it("PATCH grava o resultado completo", async () => {
+      const atualizarAtividade = vi.fn(async (_u: number, id: number, d: Omit<LinhaAtividade, "id" | "criadoEm">) =>
+        linhaAtividade({ ...d, id }),
+      );
+      const { pedir, json } = montar({ atividade: async () => linhaAtividade(), atualizarAtividade });
+      const r = await pedir("/api/atividades/3", json("PATCH", { data: "2026-12-14" }));
+      expect(r.status).toBe(200);
+      expect(atualizarAtividade).toHaveBeenCalledWith(USUARIO, 3, {
+        tipo: "corrida",
+        data: "2026-12-14",
+        duracaoMin: 28,
+        distanciaKm: 5.2,
+        esforco: null,
+        observacao: null,
+      });
+    });
+
+    it("PATCH para futebol numa corrida com distância responde 400 sem gravar", async () => {
+      const atualizarAtividade = vi.fn();
+      const { pedir, json } = montar({ atividade: async () => linhaAtividade(), atualizarAtividade });
+      const r = await pedir("/api/atividades/3", json("PATCH", { tipo: "futebol" }));
+      expect(r.status).toBe(400);
+      expect(await r.json()).toEqual({ erro: "O futebol não tem distância." });
+      expect(atualizarAtividade).not.toHaveBeenCalled();
+    });
+
+    it("DELETE responde 204", async () => {
+      const apagarAtividade = vi.fn(async () => true);
+      const { pedir } = montar({ apagarAtividade });
+      const r = await pedir("/api/atividades/3", { method: "DELETE" });
+      expect(r.status).toBe(204);
+      expect(apagarAtividade).toHaveBeenCalledWith(USUARIO, 3);
+    });
+
+    describe("atividade de outro usuário responde 404", () => {
+      // O repositório filtra por usuario_id: para outro usuário, a atividade não existe.
+      it("PATCH", async () => {
+        const atividade = vi.fn(async () => null);
+        const { pedir, json } = montar({ atividade });
+        expect((await pedir("/api/atividades/9", json("PATCH", { duracaoMin: 30 }))).status).toBe(404);
+        expect(atividade).toHaveBeenCalledWith(USUARIO, 9);
+      });
+
+      it("DELETE", async () => {
+        const apagarAtividade = vi.fn(async () => false);
+        const { pedir } = montar({ apagarAtividade });
+        expect((await pedir("/api/atividades/9", { method: "DELETE" })).status).toBe(404);
+        expect(apagarAtividade).toHaveBeenCalledWith(USUARIO, 9);
+      });
+
+      it("id inválido", async () => {
+        const { pedir, json } = montar();
+        expect((await pedir("/api/atividades/abc", json("PATCH", { duracaoMin: 30 }))).status).toBe(404);
+      });
+    });
   });
 });

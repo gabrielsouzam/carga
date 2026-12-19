@@ -3,7 +3,10 @@ import {
   dataCurtaSemana,
   dataPorExtenso,
   formatarCarga,
+  formatarDistancia,
+  formatarDuracao,
   formatarNumero,
+  formatarRitmo,
   quandoFoiFeito,
   rotuloCurtoTreino,
   rotuloDiaSessao,
@@ -74,5 +77,36 @@ describe("dataCurtaSemana", () => {
     expect(dataCurtaSemana("2026-12-14")).toBe("Seg, 14 dez");
     expect(dataCurtaSemana("2026-12-19")).toBe("Sáb, 19 dez");
     expect(dataCurtaSemana("2027-03-07")).toBe("Dom, 7 mar");
+  });
+});
+
+describe("formatação de atividades", () => {
+  it.each([
+    [5.2, "5,2 km"],
+    [10, "10 km"],
+    [21.1, "21,1 km"],
+    [0.75, "0,75 km"],
+  ])("distância %s → %s", (km, texto) => {
+    expect(formatarDistancia(km)).toBe(texto);
+  });
+
+  it.each([
+    [28, "28 min"],
+    [59, "59 min"],
+    [60, "1 h"],
+    [65, "1 h 05 min"],
+    [90, "1 h 30 min"],
+    [600, "10 h"],
+  ])("duração %s → %s", (min, texto) => {
+    expect(formatarDuracao(min)).toBe(texto);
+  });
+
+  it.each([
+    [323, "5:23/km"],
+    [300, "5:00/km"],
+    [65, "1:05/km"],
+    [605, "10:05/km"],
+  ])("ritmo %s → %s", (seg, texto) => {
+    expect(formatarRitmo(seg)).toBe(texto);
   });
 });

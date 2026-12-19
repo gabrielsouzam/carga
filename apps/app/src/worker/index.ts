@@ -1,12 +1,15 @@
 import { dataLocal, segundaDaSemana, somarDias } from "@carga/domain";
 import { Hono } from "hono";
+import { lerAtividadeNova, lerIntervalo, lerPatchAtividade, mesclarPatch, montarAtividade } from "./api/atividades";
 import { lerExercicios, montarHistorico } from "./api/historico";
 import { montarHoje, montarTreino } from "./api/montar";
 import { lerObservacao } from "./api/observacao";
 import { decidirAbertura, ehConflitoSessaoAberta, faltamNaSessao } from "./api/sessoes";
 import type { LinhaSessaoAberta } from "./api/linhas";
 import type {
+  AtividadeResposta,
   ConflitoSessao,
+  RespostaAtividades,
   RespostaFinalizar,
   RespostaHistorico,
   RespostaObservacao,
@@ -57,12 +60,17 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         const ciclo = await repo.cicloAtual(u, data);
         if (!ciclo) return c.json({ erro: SEM_CICLO }, 409);
         const segunda = segundaDaSemana(data);
-        const [treinos, sessaoAberta, finalizadasNaSemana] = await Promise.all([
+        const domingo = somarDias(segunda, 6);
+        const [treinos, sessaoAberta, finalizadasNaSemana, atividadesDaSemana] = await Promise.all([
           repo.treinosDoCiclo(u, ciclo.id),
           repo.sessaoAberta(u),
-          repo.finalizadasEntre(u, segunda, somarDias(segunda, 6)),
+          repo.finalizadasEntre(u, segunda, domingo),
+          repo.atividadesEntre(u, segunda, domingo),
         ]);
-        return c.json(montarHoje({ hoje: data, ciclo, treinos, sessaoAberta, finalizadasNaSemana }), 200);
+        return c.json(
+          montarHoje({ hoje: data, ciclo, treinos, sessaoAberta, finalizadasNaSemana, atividadesDaSemana }),
+          200,
+        );
       })
 
       .get("/treinos/:id", async (c) => {
@@ -211,6 +219,48 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         // Todos os treinos e ciclos; sem paginação no MVP.
         const entradas = montarHistorico(await repo.historico(u, lidos.ids));
         return c.json({ entradas } satisfies RespostaHistorico, 200);
+      })
+
+      // Corrida e futebol: lançados depois, com data editável. Não dependem do ciclo.
+      .get("/atividades", async (c) => {
+        const u = c.get("usuarioId");
+        const intervalo = lerIntervalo(c.req.query("de"), c.req.query("ate"), hoje());
+        if (!intervalo.ok) return c.json({ erro: intervalo.erro }, 400);
+        const linhas = await repositorio(c.env.DB).atividadesEntre(u, intervalo.de, intervalo.ate);
+        return c.json({ atividades: linhas.map(montarAtividade) } satisfies RespostaAtividades, 200);
+      })
+
+      .post("/atividades", async (c) => {
+        const u = c.get("usuarioId");
+        const lida = lerAtividadeNova(await c.req.json<unknown>().catch(() => null), hoje());
+        if (!lida.ok) return c.json({ erro: lida.erro }, 400);
+        const criada = await repositorio(c.env.DB).criarAtividade(u, lida.atividade);
+        return c.json(montarAtividade(criada) satisfies AtividadeResposta, 201);
+      })
+
+      .patch("/atividades/:id", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const id = lerId(c.req.param("id"));
+        const atual = id === null ? null : await repo.atividade(u, id);
+        if (!atual) return c.json({ erro: "Atividade não encontrada." }, 404);
+        const lido = lerPatchAtividade(await c.req.json<unknown>().catch(() => null));
+        if (!lido.ok) return c.json({ erro: lido.erro }, 400);
+        // Valida o resultado completo, não só os campos enviados.
+        const mesclada = mesclarPatch(atual, lido.patch, hoje());
+        if (!mesclada.ok) return c.json({ erro: mesclada.erro }, 400);
+        const gravada = await repo.atualizarAtividade(u, atual.id, mesclada.atividade);
+        if (!gravada) return c.json({ erro: "Atividade não encontrada." }, 404);
+        return c.json(montarAtividade(gravada) satisfies AtividadeResposta, 200);
+      })
+
+      .delete("/atividades/:id", async (c) => {
+        const u = c.get("usuarioId");
+        const id = lerId(c.req.param("id"));
+        if (id === null || !(await repositorio(c.env.DB).apagarAtividade(u, id))) {
+          return c.json({ erro: "Atividade não encontrada." }, 404);
+        }
+        return c.body(null, 204);
       })
 
       .post("/sessoes/:id/finalizar", async (c) => {

@@ -2,9 +2,10 @@ import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /*
- * Duas partes:
+ * Três partes:
  * - plano (ciclo, treino, item_treino, exercicio, opcao_item): o que deveria ser feito;
- * - registro (sessao, serie): o que foi feito.
+ * - registro (sessao, serie): o que foi feito;
+ * - atividade: corrida e futebol, fora do plano e da progressão.
  * Um ciclo novo é criado quando o plano muda, para o histórico continuar apontando
  * para os itens que existiam na época.
  */
@@ -163,4 +164,29 @@ export const serie = sqliteTable(
     index("serie_sessao_idx").on(t.sessaoId),
     index("serie_exercicio_idx").on(t.exercicioId, t.sessaoId),
   ],
+);
+
+/**
+ * Corrida e futebol, lançados depois e com data editável. Fora do plano e de qualquer regra
+ * de progressão: não têm séries nem entram na "última sessão" de um exercício.
+ */
+export const atividade = sqliteTable(
+  "atividade",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    usuarioId: integer("usuario_id")
+      .notNull()
+      .references(() => usuario.id),
+    tipo: text("tipo", { enum: ["corrida", "futebol"] }).notNull(),
+    /** YYYY-MM-DD no fuso do usuário. Editável. */
+    data: text("data").notNull(),
+    duracaoMin: integer("duracao_min").notNull(),
+    /** Só na corrida, e opcional nela. */
+    distanciaKm: real("distancia_km"),
+    /** Esforço percebido, de 0 a 10. */
+    esforco: integer("esforco"),
+    observacao: text("observacao"),
+    criadoEm: text("criado_em").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [index("atividade_usuario_data_idx").on(t.usuarioId, t.data)],
 );
