@@ -32,6 +32,11 @@ describe("montarSeedSql com o plano real", () => {
     expect(inserts(sql, tabela)).toHaveLength(n);
   });
 
+  it("não mexe nas atividades nem nos deloads", () => {
+    expect(sql).not.toMatch(/\batividade\b/);
+    expect(sql).not.toMatch(/\bdeload\b/);
+  });
+
   it("começa pela guarda de sessões, antes de qualquer DELETE", () => {
     expect(instrucoes(sql)[0]).toBe(GUARDA_SESSOES.replace(/;$/, ""));
     expect(GUARDA_SESSOES).toContain("SELECT NULL,");

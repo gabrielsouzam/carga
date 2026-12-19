@@ -1,5 +1,6 @@
-import { atividade, ciclo, exercicio, exercicioMusculo, itemTreino, opcaoItem, serie, sessao, treino } from "@carga/db";
+import { atividade, ciclo, deload, exercicio, exercicioMusculo, itemTreino, opcaoItem, serie, sessao, treino } from "@carga/db";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import type { SerieParaQueda } from "@carga/domain";
 import type { CamposAtividade } from "./api/atividades";
 import type {
   LinhaAtividade,
@@ -76,6 +77,14 @@ export interface Repositorio {
   /** Itens do ciclo com a opção padrão de cada um. */
   itensPlanejadosDoCiclo(cicloId: number): Promise<LinhaItemPlanejado[]>;
   musculosDosExercicios(exercicioIds: number[]): Promise<LinhaExercicioMusculo[]>;
+  /** Segundas-feiras das semanas de deload do usuário. */
+  deloads(usuarioId: number): Promise<string[]>;
+  /** Marca a semana. Lança o erro do índice deload_usuario_semana_unq se já estiver marcada. */
+  criarDeload(usuarioId: number, semanaInicio: string): Promise<void>;
+  /** false se a semana não estava marcada. */
+  apagarDeload(usuarioId: number, semanaInicio: string): Promise<boolean>;
+  /** Séries das sessões finalizadas do usuário com data no intervalo, para o aviso por queda. */
+  seriesFinalizadasEntre(usuarioId: number, de: string, ate: string): Promise<SerieParaQueda[]>;
 }
 
 const colunasSerie = {
@@ -449,6 +458,50 @@ export function criarRepositorio(d1: D1Database): Repositorio {
         })
         .from(exercicioMusculo)
         .where(inArray(exercicioMusculo.exercicioId, exercicioIds));
+    },
+
+    async deloads(usuarioId) {
+      const linhas = await db
+        .select({ semanaInicio: deload.semanaInicio })
+        .from(deload)
+        .where(eq(deload.usuarioId, usuarioId));
+      return linhas.map((l) => l.semanaInicio);
+    },
+
+    async criarDeload(usuarioId, semanaInicio) {
+      await db.insert(deload).values({ usuarioId, semanaInicio });
+    },
+
+    async apagarDeload(usuarioId, semanaInicio) {
+      const apagados = await db
+        .delete(deload)
+        .where(and(eq(deload.usuarioId, usuarioId), eq(deload.semanaInicio, semanaInicio)))
+        .returning({ id: deload.id });
+      return apagados.length > 0;
+    },
+
+    seriesFinalizadasEntre(usuarioId, de, ate) {
+      return db
+        .select({
+          sessaoId: sessao.id,
+          data: sessao.data,
+          criadoEm: sessao.criadoEm,
+          exercicioId: serie.exercicioId,
+          tipoCarga: exercicio.tipoCarga,
+          carga: serie.carga,
+          lado: serie.lado,
+        })
+        .from(serie)
+        .innerJoin(sessao, eq(sessao.id, serie.sessaoId))
+        .innerJoin(exercicio, eq(exercicio.id, serie.exercicioId))
+        .where(
+          and(
+            eq(sessao.usuarioId, usuarioId),
+            isNotNull(sessao.finalizadaEm),
+            gte(sessao.data, de),
+            lte(sessao.data, ate),
+          ),
+        );
     },
   };
 }

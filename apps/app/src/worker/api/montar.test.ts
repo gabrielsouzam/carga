@@ -19,6 +19,7 @@ function montar(p: Partial<Parameters<typeof montarTreino>[0]> = {}) {
     sessaoAberta: null,
     seriesAbertas: [],
     finalizadaHoje: null,
+    deloads: new Set(),
     ...p,
   });
 }
@@ -167,6 +168,36 @@ describe("montarTreino", () => {
   });
 });
 
+describe("montarTreino na semana de deload", () => {
+  // Deload na semana de 28/12; hoje é 28/12 (semana 3, fora da adaptação).
+  const deloads = new Set(["2026-12-28"]);
+
+  it("devolve a meta de séries reduzida, arredondando para cima, e deload: true", () => {
+    const r = montar({ deloads, itens: [item({ id: 1, treinoId: 2, series: 3 }), item({ id: 2, treinoId: 2, ordem: 2, series: 2 })], opcoes: [opcao(), opcao({ itemId: 2, exercicioId: 20 })] });
+    expect(r.deload).toBe(true);
+    expect(r.itens.map((i) => i.meta.series)).toEqual([2, 1]);
+    expect(r.itens[0]!.meta).toMatchObject({ repsMin: 8, repsMax: 12, rir: { min: 1, max: 2 } });
+    expect(montar().deload).toBe(false);
+    expect(montar().itens[0]!.meta.series).toBe(3);
+  });
+
+  it("não sugere carga durante a semana de deload", () => {
+    const ultimas = escolherUltimasSessoes([candidata({ sessaoId: 5, data: "2026-12-26" })], deloads);
+    const seriesUltimas = tresNoTopo(5, 2);
+    expect(montar({ ultimas, seriesUltimas }).itens[0]!.opcoes[0]!.sugestao).not.toBeNull();
+    const r = montar({ ultimas, seriesUltimas, deloads });
+    expect(r.itens[0]!.opcoes[0]!.sugestao).toBeNull();
+    expect(r.itens[0]!.opcoes[0]!.ultima?.data).toBe("2026-12-26");
+  });
+
+  it("faltam da sessão aberta usa a meta reduzida", () => {
+    const aberta = { id: 9, treinoId: 2, data: "2026-12-28", observacao: null };
+    const seriesAbertas = [serie({ sessaoId: 9, numero: 1 })];
+    expect(montar({ sessaoAberta: aberta, seriesAbertas, deloads }).sessaoAberta?.faltam).toBe(1);
+    expect(montar({ sessaoAberta: aberta, seriesAbertas }).sessaoAberta?.faltam).toBe(2);
+  });
+});
+
 describe("montarHoje", () => {
   const treinos = [
     { id: 4, nome: "Inferior B", diaSemana: 6, exercicios: 6, ultimaData: null },
@@ -174,7 +205,8 @@ describe("montarHoje", () => {
     { id: 3, nome: "Superior B", diaSemana: 5, exercicios: 7, ultimaData: null },
     { id: 2, nome: "Superior A", diaSemana: 2, exercicios: 7, ultimaData: null },
   ];
-  const base = { ciclo, treinos, sessaoAberta: null, finalizadasNaSemana: [], atividadesDaSemana: [] };
+  const deload = { semanaAtual: false, proximaSemana: false, seriesNaSemana: false, aviso: null };
+  const base = { ciclo, treinos, sessaoAberta: null, finalizadasNaSemana: [], atividadesDaSemana: [], deload };
 
   it("acha o treino do dia, ordena de segunda a sábado e calcula a semana", () => {
     const r = montarHoje({ ...base, hoje: "2026-12-15" });
@@ -187,18 +219,29 @@ describe("montarHoje", () => {
     expect(montarHoje({ ...base, hoje }).treinoDoDia).toBeNull();
   });
 
-  it("feito hoje e dias feitos vêm da data local da sessão", () => {
+  it("feito hoje e treinos feitos vêm da data local da sessão", () => {
     const r = montarHoje({
       ...base,
       hoje: "2026-12-15",
       finalizadasNaSemana: [
         { treinoId: 1, data: "2026-12-14" },
         { treinoId: 2, data: "2026-12-15" },
+        { treinoId: 3, data: "2026-12-14" },
         { treinoId: 2, data: "2026-12-15" },
       ],
     });
     expect(r.finalizadasHoje).toEqual([2]);
-    expect(r.diasFeitos).toEqual(["2026-12-14", "2026-12-15"]);
+    // Um por data e treino: dois treinos no mesmo dia aparecem os dois.
+    expect(r.feitosNaSemana).toEqual([
+      { data: "2026-12-14", treinoId: 1 },
+      { data: "2026-12-14", treinoId: 3 },
+      { data: "2026-12-15", treinoId: 2 },
+    ]);
+  });
+
+  it("repassa o estado do deload", () => {
+    const comAviso = { ...deload, aviso: { tipo: "hora" as const, texto: "Hora do deload" } };
+    expect(montarHoje({ ...base, hoje: "2026-12-15", deload: comAviso }).deload).toEqual(comAviso);
   });
 
   it("devolve as atividades da semana com o ritmo, sem misturar com os dias feitos", () => {
@@ -213,7 +256,7 @@ describe("montarHoje", () => {
       criadoEm: "2026-12-16 22:00:00",
     };
     const r = montarHoje({ ...base, hoje: "2026-12-17", atividadesDaSemana: [corrida] });
-    expect(r.diasFeitos).toEqual([]);
+    expect(r.feitosNaSemana).toEqual([]);
     expect(r.atividadesDaSemana).toEqual([
       { id: 8, tipo: "corrida", data: "2026-12-16", duracaoMin: 28, distanciaKm: 5.2, esforco: null, observacao: null, ritmoSegKm: 323 },
     ]);

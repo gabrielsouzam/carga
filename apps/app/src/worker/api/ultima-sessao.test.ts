@@ -67,6 +67,7 @@ describe("escolherUltimasSessoes", () => {
         sessaoAberta: null,
         seriesAbertas: [],
         finalizadaHoje: null,
+        deloads: new Set(),
       }).itens[0]!.opcoes[0]!;
 
     const naSegunda = montar(1, 10);
@@ -74,5 +75,63 @@ describe("escolherUltimasSessoes", () => {
     expect(naSegunda.ultima?.data).toBe("2026-12-19");
     expect(naSegunda).toEqual(noSabado);
     expect(naSegunda.ultima?.series).toHaveLength(3);
+  });
+
+  describe("semana de deload", () => {
+    // Deload na semana de 21/12. Hoje é 28/12, a semana seguinte.
+    const deloads = new Set(["2026-12-21"]);
+
+    it("a sugestão ignora a sessão de deload e usa a anterior", () => {
+      const linhas = [
+        candidata({ sessaoId: 1, data: "2026-12-19" }),
+        candidata({ sessaoId: 2, data: "2026-12-23" }),
+      ];
+      expect(escolherUltimasSessoes(linhas).get(LIVRE)?.sessaoId).toBe(2);
+      const ultimas = escolherUltimasSessoes(linhas, deloads);
+      expect(ultimas.get(LIVRE)).toMatchObject({ sessaoId: 1, deload: false });
+
+      // Antes do deload: 3 de 3 no topo. No deload: 2 séries, que travariam a sugestão.
+      const seriesUltimas = [
+        ...[1, 2, 3].map((numero) => serie({ sessaoId: 1, numero, carga: 60, reps: 12, rir: 2 })),
+        ...[1, 2].map((numero) => serie({ sessaoId: 2, numero, carga: 60, reps: 12, rir: 2 })),
+      ];
+      const r = montarTreino({
+        hoje: "2026-12-28",
+        ciclo: { id: 1, dataInicio: "2026-12-07" },
+        treino: { id: 1, nome: "Inferior A", diaSemana: 1 },
+        itens: [item()],
+        opcoes: [opcao()],
+        ultimas,
+        seriesUltimas,
+        itensUltimas: [],
+        sessaoAberta: null,
+        seriesAbertas: [],
+        finalizadaHoje: null,
+        deloads,
+      }).itens[0]!.opcoes[0]!;
+      expect(r.ultima?.data).toBe("2026-12-19");
+      expect(r.sugestao).toEqual({ cargaAtual: 60, novaCarga: 62.5, direcao: "subir" });
+    });
+
+    it("exercício feito só em deload: usa a sessão de deload, sem sugestão", () => {
+      const ultimas = escolherUltimasSessoes([candidata({ sessaoId: 2, data: "2026-12-23" })], deloads);
+      expect(ultimas.get(LIVRE)).toMatchObject({ sessaoId: 2, deload: true });
+      const r = montarTreino({
+        hoje: "2026-12-28",
+        ciclo: { id: 1, dataInicio: "2026-12-07" },
+        treino: { id: 1, nome: "Inferior A", diaSemana: 1 },
+        itens: [item({ series: 1 })],
+        opcoes: [opcao()],
+        ultimas,
+        seriesUltimas: [serie({ sessaoId: 2, numero: 1, carga: 60, reps: 12, rir: 2 })],
+        itensUltimas: [],
+        sessaoAberta: null,
+        seriesAbertas: [],
+        finalizadaHoje: null,
+        deloads,
+      }).itens[0]!.opcoes[0]!;
+      expect(r.ultima?.data).toBe("2026-12-23");
+      expect(r.sugestao).toBeNull();
+    });
   });
 });

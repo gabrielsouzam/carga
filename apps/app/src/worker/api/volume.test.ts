@@ -72,6 +72,7 @@ describe("montarVolume", () => {
       { itemId: 5, series: 3, exercicioId: LATERAL_CABO },
     ],
     musculos,
+    deload: false,
   });
   const de = (m: string) => r.musculos.find((x) => x.musculo === m)!;
 
@@ -99,5 +100,27 @@ describe("montarVolume", () => {
     expect(de("triceps").planejado).toEqual({ diretas: 0, indiretas: 3, total: 1.5 });
     expect(de("deltoide_lateral").planejado.diretas).toBe(3);
     expect(de("abdomen")).toMatchObject({ feito: { total: 0 }, planejado: { total: 0 } });
+  });
+});
+
+describe("montarVolume na semana de deload", () => {
+  it("usa a meta reduzida no planejado e não mexe no feito", () => {
+    const r = montarVolume({
+      inicio: "2026-12-14",
+      inicioSemanaAtual: "2026-12-14",
+      series: [serie({ numero: 1 })],
+      itensPlanejados: [
+        { itemId: 2, series: 3, exercicioId: SUPINO_BARRA },
+        { itemId: 5, series: 2, exercicioId: LATERAL_CABO },
+      ],
+      musculos,
+      deload: true,
+    });
+    const de = (m: string) => r.musculos.find((x) => x.musculo === m)!;
+    expect(r.deload).toBe(true);
+    expect(de("peito").planejado).toEqual({ diretas: 2, indiretas: 0, total: 2 });
+    expect(de("triceps").planejado).toEqual({ diretas: 0, indiretas: 2, total: 1 });
+    expect(de("deltoide_lateral").planejado.diretas).toBe(1);
+    expect(de("peito").feito.diretas).toBe(1);
   });
 });

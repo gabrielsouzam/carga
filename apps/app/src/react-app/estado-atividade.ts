@@ -34,17 +34,28 @@ export interface MarcaDia {
 }
 
 /**
- * Marca de um dia da faixa da semana. Nos dias de treino, feito é musculação finalizada; na
- * quarta, corrida; na quinta, futebol; o domingo de descanso nunca fica feito. Qualquer outra
- * coisa registrada no dia (musculação num dia sem treino, atividade de outro tipo) vira extra.
+ * Marca de um dia da faixa da semana. Num dia de treino, feito é o treino planejado para
+ * aquele dia da semana finalizado naquela data; na quarta, corrida; na quinta, futebol; o
+ * domingo de descanso nunca fica feito. Qualquer outra coisa registrada no dia (outro treino,
+ * musculação num dia sem treino, atividade de outro tipo) vira extra.
  */
-export function marcaDia(data: string, dados: Pick<RespostaHoje, "diasFeitos" | "atividadesDaSemana">): MarcaDia {
-  const planejada = atividadePlanejada(diaDaSemana(data));
-  const musculacao = dados.diasFeitos.includes(data);
+export function marcaDia(
+  data: string,
+  dados: Pick<RespostaHoje, "treinos" | "feitosNaSemana" | "atividadesDaSemana">,
+): MarcaDia {
+  const dia = diaDaSemana(data);
+  const planejada = atividadePlanejada(dia);
+  const treinosNoDia = dados.feitosNaSemana.filter((f) => f.data === data).map((f) => f.treinoId);
   const atividades = dados.atividadesDaSemana.filter((a) => a.data === data);
-  if (planejada === null) return { feito: musculacao, extra: atividades.length > 0 };
+  if (planejada === null) {
+    const doDia = dados.treinos.find((t) => t.diaSemana === dia)?.id;
+    return {
+      feito: treinosNoDia.some((id) => id === doDia),
+      extra: treinosNoDia.some((id) => id !== doDia) || atividades.length > 0,
+    };
+  }
   const noPlano = atividades.some((a) => a.tipo === planejada);
-  const fora = musculacao || atividades.some((a) => a.tipo !== planejada);
+  const fora = treinosNoDia.length > 0 || atividades.some((a) => a.tipo !== planejada);
   return { feito: noPlano, extra: fora };
 }
 

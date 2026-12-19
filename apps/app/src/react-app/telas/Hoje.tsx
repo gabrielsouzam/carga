@@ -18,8 +18,9 @@ import {
   rotuloRegistrar,
   tituloDia,
 } from "../estado-atividade";
+import { type AcaoDeload, linhaDeload } from "../estado-deload";
 import { estadoHoje } from "../estado-hoje";
-import { DIAS, DIAS_CURTOS, dataPorExtenso, formatarCarga, rotuloCurtoTreino, rotuloDiaSessao } from "../formatar";
+import { DIAS, DIAS_CURTOS, dataPorExtenso, formatarCarga, rotuloCurtoTreino, rotuloDiaSessao, textoSeries } from "../formatar";
 import { FolhaTreinos } from "./FolhaTreinos";
 import { IconeCheck, IconeDescer, IconeInfo, IconeSubir } from "./icones";
 
@@ -118,7 +119,20 @@ export function Hoje({ abrirTreino, abrirAtividades, abrirVolume, registrarAtivi
     await carregar();
   }
 
+  async function mudarDeload(acao: AcaoDeload) {
+    setOcupado(true);
+    const r =
+      acao.metodo === "POST"
+        ? await pedir("POST", "/deloads", { semanaInicio: acao.semana })
+        : await pedir("DELETE", `/deloads/${acao.semana}`);
+    setOcupado(false);
+    // 409 (já marcada) e 404 (já desmarcada) só querem dizer que a tela estava velha.
+    if (!r.ok && r.status !== 409 && r.status !== 404) return setErro(r.erro);
+    await carregar();
+  }
+
   const semMusculacao = diaSemMusculacao(dados);
+  const deload = linhaDeload(dados);
   const segunda = segundaDaSemana(dados.data);
   const semana = Array.from({ length: 7 }, (_, i) => somarDias(segunda, i));
 
@@ -160,6 +174,19 @@ export function Hoje({ abrirTreino, abrirAtividades, abrirVolume, registrarAtivi
           Atividades
         </button>
       </div>
+
+      {deload && (
+        <div className="linha-deload">
+          <p>{deload.texto}</p>
+          <div className="acoes-deload">
+            {deload.acoes.map((a) => (
+              <button key={`${a.metodo}:${a.semana}`} className="botao-link" disabled={ocupado} onClick={() => void mudarDeload(a)}>
+                {a.rotulo}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {dados.adaptacao && (
         <p className="nota">
@@ -309,7 +336,7 @@ function ListaExercicios({ treino }: { treino: RespostaTreino | null | undefined
                 {formatarCarga(sug.novaCarga, op.tipoCarga)}
               </span>
             ) : (
-              <span className="meta">{completo ? "feito" : `${item.meta.series} séries`}</span>
+              <span className="meta">{completo ? "feito" : textoSeries(item.meta.series)}</span>
             )}
           </li>
         );

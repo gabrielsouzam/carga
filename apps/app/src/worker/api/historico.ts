@@ -1,4 +1,4 @@
-import { cargaDaSessao, houveProgressao } from "@carga/domain";
+import { cargaDaSessao, emSemanaDeload, houveProgressao } from "@carga/domain";
 import type { LinhaHistorico } from "./linhas";
 import { ordenarSeries } from "./montar";
 import type { EntradaHistorico, SerieFeita } from "./tipos";
@@ -38,9 +38,10 @@ function antes(a: LinhaHistorico, b: LinhaHistorico): number {
  * Histórico de exercícios: uma entrada por sessão e exercício, em qualquer treino e ciclo.
  * `subiu` compara com a sessão finalizada anterior do mesmo exercício (o hack só compara
  * com o hack). A sessão aberta vem no topo, marcada como em andamento, nunca serve de
- * anterior e não tem `subiu`.
+ * anterior e não tem `subiu`. Uma sessão de semana de deload também nunca serve de anterior
+ * (com metade das séries, não representa a carga de trabalho) e não tem `subiu`.
  */
-export function montarHistorico(linhas: LinhaHistorico[]): EntradaHistorico[] {
+export function montarHistorico(linhas: LinhaHistorico[], deloads: ReadonlySet<string> = new Set()): EntradaHistorico[] {
   const grupos = new Map<string, Grupo>();
   for (const l of linhas) {
     const chave = `${l.sessaoId}:${l.exercicioId}`;
@@ -51,16 +52,21 @@ export function montarHistorico(linhas: LinhaHistorico[]): EntradaHistorico[] {
 
   const ordenados = [...grupos.values()].sort((a, b) => antes(a.primeira, b.primeira));
 
+  const ehDeload = (g: Grupo) => emSemanaDeload(g.primeira.data, deloads);
+
   return ordenados.map((g, i) => {
     const l = g.primeira;
     const series = ordenarSeries(g.series);
     const emAndamento = l.finalizadaEm === null;
-    // A anterior é a próxima da lista (mais antiga) do mesmo exercício que já foi finalizada.
-    const anterior = emAndamento
-      ? undefined
-      : ordenados
-          .slice(i + 1)
-          .find((o) => o.primeira.exercicioId === l.exercicioId && o.primeira.finalizadaEm !== null);
+    const deload = ehDeload(g);
+    // A anterior é a próxima da lista (mais antiga) do mesmo exercício que já foi finalizada
+    // e não é de deload.
+    const anterior =
+      emAndamento || deload
+        ? undefined
+        : ordenados
+            .slice(i + 1)
+            .find((o) => o.primeira.exercicioId === l.exercicioId && o.primeira.finalizadaEm !== null && !ehDeload(o));
     return {
       sessaoId: l.sessaoId,
       data: l.data,
@@ -75,6 +81,7 @@ export function montarHistorico(linhas: LinhaHistorico[]): EntradaHistorico[] {
       subiu: anterior ? houveProgressao(series, anterior.series, l.tipoCarga) : false,
       cargaAnterior: anterior ? cargaDaSessao(anterior.series, l.tipoCarga) : null,
       emAndamento,
+      deload,
     };
   });
 }

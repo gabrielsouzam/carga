@@ -18,6 +18,7 @@ import {
   textoUltimaSerie,
   textoValor,
 } from "../estado-registro";
+import { rotuloDeload } from "../estado-deload";
 import { textoMeta, trocaBloqueada, variacaoDoItem } from "../estado-treino";
 import { CampoNumero } from "./CampoNumero";
 import { IconeAvancar, IconeCheck, IconeDescer, IconeSubir } from "./icones";
@@ -142,7 +143,10 @@ export function Registro(p: Props) {
         </div>
         <header className="registro-cabecalho">
           <h1>{op.nome}</h1>
-          <p className="meta">{textoMeta(item.meta)}</p>
+          <p className="meta">
+            {textoMeta(item.meta)}
+            {treino.deload && <span className="rotulo-deload">{rotuloDeload(true)}</span>}
+          </p>
           {item.meta.observacao && <p className="observacao">{item.meta.observacao}</p>}
         </header>
 

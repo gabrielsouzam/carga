@@ -6,3 +6,4 @@ export * from "./series";
 export * from "./atividades";
 export * from "./musculos";
 export * from "./volume";
+export * from "./deload";

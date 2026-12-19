@@ -3,14 +3,15 @@ import {
   cargaDaSessao,
   diaDaSemana,
   emAdaptacao,
+  emSemanaDeload,
   type MetaItem,
+  metaDaSemana,
   semanaDoCiclo,
   sugerirCarga,
 } from "@carga/domain";
 import { montarAtividade } from "./atividades";
 import type {
   LinhaAtividade,
-  LinhaCandidata,
   LinhaCiclo,
   LinhaItem,
   LinhaOpcao,
@@ -19,7 +20,17 @@ import type {
   LinhaTreino,
 } from "./linhas";
 import { faltamNaSessao } from "./sessoes";
-import type { ItemDoTreino, OpcaoDoItem, RespostaHoje, RespostaTreino, SerieFeita, SerieGravada } from "./tipos";
+import type {
+  DeloadHoje,
+  ItemDoTreino,
+  OpcaoDoItem,
+  RespostaHoje,
+  RespostaTreino,
+  SerieFeita,
+  SerieGravada,
+  TreinoFeito,
+} from "./tipos";
+import type { UltimaEscolhida } from "./ultima-sessao";
 
 /** Posição na semana começando na segunda: seg = 0 ... dom = 6. */
 const ordemNaSemana = (dia: number) => (dia + 6) % 7;
@@ -35,6 +46,8 @@ export function montarHoje(p: {
   finalizadasNaSemana: { treinoId: number; data: string }[];
   /** Atividades da semana (segunda a domingo de hoje), da mais recente para a mais antiga. */
   atividadesDaSemana: LinhaAtividade[];
+  /** montarDeloadHoje. */
+  deload: DeloadHoje;
 }): RespostaHoje {
   const semana = semanaDoCiclo(p.ciclo.dataInicio, p.hoje);
   const dia = diaDaSemana(p.hoje);
@@ -60,9 +73,16 @@ export function montarHoje(p: {
     },
     finalizadasHoje: unicos(p.finalizadasNaSemana.filter((s) => s.data === p.hoje).map((s) => s.treinoId)),
     // Só musculação: as atividades vêm à parte, e a tela junta as duas na faixa da semana.
-    diasFeitos: unicos(p.finalizadasNaSemana.map((s) => s.data)).sort(),
+    feitosNaSemana: feitosNaSemana(p.finalizadasNaSemana),
     atividadesDaSemana: p.atividadesDaSemana.map(montarAtividade),
+    deload: p.deload,
   };
+}
+
+/** Um por data e treino, em ordem de data e depois de treino. */
+function feitosNaSemana(finalizadas: { treinoId: number; data: string }[]): TreinoFeito[] {
+  const unicos = new Map(finalizadas.map((s) => [`${s.data}|${s.treinoId}`, { data: s.data, treinoId: s.treinoId }]));
+  return [...unicos.values()].sort((a, b) => a.data.localeCompare(b.data) || a.treinoId - b.treinoId);
 }
 
 const ordemLado = (l: SerieFeita["lado"]) => (l === "E" ? 0 : l === "D" ? 1 : 0);
@@ -87,9 +107,10 @@ export function metaDoItem(item: LinhaItem): MetaItem {
 function montarOpcao(
   item: LinhaItem,
   opcao: LinhaOpcao,
-  ultima: LinhaCandidata | undefined,
+  ultima: UltimaEscolhida | undefined,
   seriesUltimas: LinhaSerie[],
   itemPorId: Map<number, LinhaItem>,
+  deloadHoje: boolean,
 ): OpcaoDoItem {
   const { exercicioId, nome, padrao, tipoCarga, porLado, incremento } = opcao;
   const base = { exercicioId, nome, nomeCurto: opcao.nomeCurto ?? nome, padrao, tipoCarga, porLado, incremento };
@@ -101,10 +122,15 @@ function montarOpcao(
   // um ciclo anterior); a semana é a da data dela, no ciclo dela. Nada disso é o de hoje.
   const itemDaSessao = (linhas[0] && itemPorId.get(linhas[0].itemId)) ?? item;
   const semanaDaSessao = semanaDoCiclo(ultima.cicloDataInicio, ultima.data);
+  // Sem sugestão na semana de deload, nem em cima de uma sessão de deload (só usada para
+  // pré-preencher quando o exercício nunca foi feito fora do deload).
+  const semSugestao = deloadHoje || ultima.deload;
   return {
     ...base,
     ultima: { data: ultima.data, series, carga: cargaDaSessao(series, tipoCarga) },
-    sugestao: sugerirCarga(metaDoItem(itemDaSessao), { tipoCarga, porLado, incremento }, series, semanaDaSessao),
+    sugestao: semSugestao
+      ? null
+      : sugerirCarga(metaDoItem(itemDaSessao), { tipoCarga, porLado, incremento }, series, semanaDaSessao),
   };
 }
 
@@ -115,7 +141,7 @@ export function montarTreino(p: {
   itens: LinhaItem[];
   opcoes: LinhaOpcao[];
   /** Resultado de escolherUltimasSessoes. */
-  ultimas: Map<number, LinhaCandidata>;
+  ultimas: Map<number, UltimaEscolhida>;
   /** Séries das sessões em `ultimas` (podem vir com outros exercícios, são filtradas aqui). */
   seriesUltimas: LinhaSerie[];
   /**
@@ -127,8 +153,11 @@ export function montarTreino(p: {
   seriesAbertas: LinhaSerie[];
   /** A última sessão finalizada deste treino com a data de hoje. */
   finalizadaHoje: { id: number; observacao: string | null } | null;
+  /** Segundas-feiras das semanas de deload do usuário. */
+  deloads: ReadonlySet<string>;
 }): RespostaTreino {
   const semana = semanaDoCiclo(p.ciclo.dataInicio, p.hoje);
+  const deload = emSemanaDeload(p.hoje, p.deloads);
   const itens = [...p.itens].sort((a, b) => a.ordem - b.ordem);
   const itemPorId = new Map([...p.itensUltimas, ...itens].map((i) => [i.id, i]));
 
@@ -137,12 +166,12 @@ export function montarTreino(p: {
     const opcoes = p.opcoes
       .filter((o) => o.itemId === item.id)
       .sort((a, b) => Number(b.padrao) - Number(a.padrao))
-      .map((o) => montarOpcao(item, o, p.ultimas.get(o.exercicioId), p.seriesUltimas, itemPorId));
+      .map((o) => montarOpcao(item, o, p.ultimas.get(o.exercicioId), p.seriesUltimas, itemPorId, deload));
     return {
       id: item.id,
       ordem: item.ordem,
       meta: {
-        series: item.series,
+        series: metaDaSemana(item, deload).series,
         repsMin: item.repsMin,
         repsMax: item.repsMax,
         rir,
@@ -161,12 +190,14 @@ export function montarTreino(p: {
     nome: p.treino.nome,
     diaSemana: p.treino.diaSemana,
     semana,
+    deload,
     itens: itensResposta,
     sessaoAberta: aberta
       ? {
           id: aberta.id,
           data: aberta.data,
-          faltam: faltamNaSessao(itens, p.opcoes, seriesAbertas),
+          // A meta reduzida vale pela semana da sessão, não pela de hoje.
+          faltam: faltamNaSessao(itens, p.opcoes, seriesAbertas, emSemanaDeload(aberta.data, p.deloads)),
           series: ordenarSeries(seriesAbertas.map(serieGravada)).sort((a, b) => a.itemId - b.itemId),
           observacao: aberta.observacao,
         }

@@ -25,6 +25,42 @@ function linhas(s: Sessao, ex: Exercicio, cargas: number[], lado: "E" | "D" | nu
 }
 
 describe("montarHistorico", () => {
+  describe("semana de deload", () => {
+    // Deload na semana de 14/12.
+    const deloads = new Set(["2026-12-14"]);
+    const r = montarHistorico(
+      [
+        ...linhas({ sessaoId: 1, data: "2026-12-07" }, livre, [60, 60, 60]),
+        ...linhas({ sessaoId: 2, data: "2026-12-16" }, livre, [55]),
+        ...linhas({ sessaoId: 3, data: "2026-12-21" }, livre, [62.5, 62.5, 62.5]),
+      ],
+      deloads,
+    );
+
+    it("o subiu ignora a sessão de deload e compara com a anterior a ela", () => {
+      expect(r.map((e) => e.sessaoId)).toEqual([3, 2, 1]);
+      expect(r[0]).toMatchObject({ subiu: true, cargaAnterior: 60, deload: false });
+    });
+
+    it("a sessão de deload tem o selo e não tem subiu", () => {
+      expect(r[1]).toMatchObject({ deload: true, subiu: false, cargaAnterior: null, carga: 55 });
+      expect(r[2]).toMatchObject({ deload: false });
+    });
+
+    it("sem a regra, a sessão de deload serviria de anterior", () => {
+      const sem = montarHistorico([
+        ...linhas({ sessaoId: 2, data: "2026-12-16" }, livre, [70]),
+        ...linhas({ sessaoId: 3, data: "2026-12-21" }, livre, [62.5]),
+      ]);
+      expect(sem[0]).toMatchObject({ subiu: false, cargaAnterior: 70 });
+      const com = montarHistorico(
+        [...linhas({ sessaoId: 2, data: "2026-12-16" }, livre, [70]), ...linhas({ sessaoId: 3, data: "2026-12-21" }, livre, [62.5])],
+        deloads,
+      );
+      expect(com[0]).toMatchObject({ subiu: false, cargaAnterior: null });
+    });
+  });
+
   it("agrupa por sessão e exercício, da mais recente para a mais antiga", () => {
     const r = montarHistorico([
       ...linhas({ sessaoId: 1, data: "2026-12-07" }, livre, [60, 60]),

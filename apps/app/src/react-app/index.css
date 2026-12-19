@@ -1265,3 +1265,48 @@ button:disabled {
   font-size: 13px;
   color: var(--texto-secundario);
 }
+
+/* Deload: linha discreta abaixo da faixa da semana, sem cor de alerta. */
+.linha-deload {
+  margin: 12px 4px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--texto-secundario);
+}
+
+.linha-deload p {
+  margin: 0;
+}
+
+.acoes-deload {
+  display: flex;
+  flex-wrap: wrap;
+  margin-right: -6px;
+}
+
+.acoes-deload .botao-link {
+  font-size: 14px;
+}
+
+/* Rótulo "Deload" ao lado da meta reduzida. */
+.rotulo-deload {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 8px;
+  border: 1px solid var(--texto-apagado);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--texto-secundario);
+  vertical-align: 1px;
+}
+
+.anotacao-volume {
+  margin-top: 4px;
+}

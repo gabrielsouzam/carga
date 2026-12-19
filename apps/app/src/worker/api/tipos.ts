@@ -1,4 +1,4 @@
-import type { FaixaRir, Lado, Musculo, SugestaoCarga, TipoAtividade, TipoCarga } from "@carga/domain";
+import type { FaixaRir, Lado, Musculo, SugestaoCarga, TipoAtividade, TipoAvisoDeload, TipoCarga } from "@carga/domain";
 
 /*
  * Formato das respostas da API. O React importa os tipos daqui: este arquivo não pode
@@ -52,10 +52,41 @@ export interface RespostaHoje {
   sessaoAberta: SessaoAbertaResumo | null;
   /** Treinos com sessão finalizada com data de hoje. */
   finalizadasHoje: number[];
-  /** Datas, de segunda a domingo desta semana, com sessão finalizada. Só musculação. */
-  diasFeitos: string[];
+  /**
+   * Treinos finalizados de segunda a domingo desta semana, um por data e treino, em ordem de
+   * data. Só musculação. A faixa usa para a marca de feito (o treino planejado do dia).
+   */
+  feitosNaSemana: TreinoFeito[];
   /** Corridas e futebóis de segunda a domingo desta semana, da mais recente para a mais antiga. */
   atividadesDaSemana: AtividadeResposta[];
+  deload: DeloadHoje;
+}
+
+export interface TreinoFeito {
+  /** Data local da sessão. */
+  data: string;
+  treinoId: number;
+}
+
+export interface AvisoDeloadResposta {
+  tipo: TipoAvisoDeload;
+  texto: string;
+}
+
+export interface DeloadHoje {
+  /** A semana atual está marcada como deload. */
+  semanaAtual: boolean;
+  /** A próxima semana está marcada como deload. */
+  proximaSemana: boolean;
+  /** A semana atual já tem séries registradas (sessões abertas ou finalizadas). */
+  seriesNaSemana: boolean;
+  /** null na semana de deload e com a próxima marcada. */
+  aviso: AvisoDeloadResposta | null;
+}
+
+export interface RespostaDeload {
+  /** Segunda-feira da semana marcada. */
+  semanaInicio: string;
 }
 
 export interface UltimaSessao {
@@ -83,6 +114,7 @@ export interface ItemDoTreino {
   id: number;
   ordem: number;
   meta: {
+    /** Na semana de deload, já reduzida (metade, arredondando para cima). */
     series: number;
     repsMin: number;
     repsMax: number;
@@ -99,6 +131,8 @@ export interface RespostaTreino {
   nome: string;
   diaSemana: number;
   semana: number;
+  /** A semana de hoje é de deload: meta reduzida e sem sugestão de carga. */
+  deload: boolean;
   itens: ItemDoTreino[];
   /** A sessão aberta, se for deste treino. */
   sessaoAberta: {
@@ -150,6 +184,8 @@ export interface EntradaHistorico {
   cargaAnterior: number | null;
   /** A sessão aberta: vem no topo e nunca serve de anterior. */
   emAndamento: boolean;
+  /** Sessão de semana de deload: nunca serve de anterior e não tem `subiu`. */
+  deload: boolean;
 }
 
 export interface RespostaHistorico {
@@ -192,7 +228,7 @@ export interface VolumeMusculoResposta {
   nome: string;
   /** Séries registradas na semana, abertas ou finalizadas, pela variação feita. */
   feito: VolumeResposta;
-  /** Do ciclo atual, com a opção padrão de cada item. */
+  /** Do ciclo atual, com a opção padrão de cada item (reduzido na semana de deload). */
   planejado: VolumeResposta;
 }
 
@@ -203,6 +239,8 @@ export interface RespostaVolume {
   fim: string;
   /** Segunda-feira da semana de hoje: a tela não avança além dela. */
   inicioSemanaAtual: string;
+  /** Semana de deload: o planejado já vem reduzido. */
+  deload: boolean;
   /** Na ordem de MUSCULOS. */
   musculos: VolumeMusculoResposta[];
 }

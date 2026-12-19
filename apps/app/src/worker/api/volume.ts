@@ -4,6 +4,7 @@ import {
   type MusculosExercicio,
   NOME_MUSCULO,
   segundaDaSemana,
+  seriesNoDeload,
   somarDias,
   vagasPlanejadas,
   volumePorMusculo,
@@ -43,14 +44,18 @@ export function montarVolume(p: {
   itensPlanejados: LinhaItemPlanejado[];
   /** Mapeamento dos exercícios feitos e dos padrões do ciclo. */
   musculos: LinhaExercicioMusculo[];
+  /** A semana é de deload: o planejado usa a meta reduzida. */
+  deload: boolean;
 }): RespostaVolume {
   const mapa = mapaMusculos(p.musculos);
   const feito = volumePorMusculo(p.series, mapa);
-  const planejado = volumePorMusculo(vagasPlanejadas(p.itensPlanejados), mapa);
+  const itens = p.deload ? p.itensPlanejados.map((i) => ({ ...i, series: seriesNoDeload(i.series) })) : p.itensPlanejados;
+  const planejado = volumePorMusculo(vagasPlanejadas(itens), mapa);
   return {
     inicio: p.inicio,
     fim: somarDias(p.inicio, 6),
     inicioSemanaAtual: p.inicioSemanaAtual,
+    deload: p.deload,
     musculos: feito.map((f, i) => ({
       musculo: f.musculo,
       nome: NOME_MUSCULO[f.musculo],

@@ -116,3 +116,8 @@ export function formatarRitmo(segPorKm: number): string {
   const min = Math.floor(segPorKm / 60);
   return `${min}:${String(segPorKm % 60).padStart(2, "0")}/km`;
 }
+
+/** "1 série", "3 séries". */
+export function textoSeries(n: number): string {
+  return n === 1 ? "1 série" : `${n} séries`;
+}

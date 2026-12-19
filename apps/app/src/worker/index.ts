@@ -1,6 +1,7 @@
-import { dataLocal, segundaDaSemana, somarDias } from "@carga/domain";
+import { dataLocal, emSemanaDeload, inicioContagem, inicioJanelaQueda, segundaDaSemana, somarDias } from "@carga/domain";
 import { Hono } from "hono";
 import { lerAtividadeNova, lerIntervalo, lerPatchAtividade, mesclarPatch, montarAtividade } from "./api/atividades";
+import { ehConflitoDeload, fimSemanasCompletas, lerSemanaDeload, montarDeloadHoje } from "./api/deloads";
 import { lerExercicios, montarHistorico } from "./api/historico";
 import { montarHoje, montarTreino } from "./api/montar";
 import { lerObservacao } from "./api/observacao";
@@ -11,6 +12,7 @@ import type {
   AtividadeResposta,
   ConflitoSessao,
   RespostaAtividades,
+  RespostaDeload,
   RespostaFinalizar,
   RespostaHistorico,
   RespostaObservacao,
@@ -63,14 +65,33 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         if (!ciclo) return c.json({ erro: SEM_CICLO }, 409);
         const segunda = segundaDaSemana(data);
         const domingo = somarDias(segunda, 6);
-        const [treinos, sessaoAberta, finalizadasNaSemana, atividadesDaSemana] = await Promise.all([
-          repo.treinosDoCiclo(u, ciclo.id),
-          repo.sessaoAberta(u),
-          repo.finalizadasEntre(u, segunda, domingo),
-          repo.atividadesEntre(u, segunda, domingo),
+        const [treinos, sessaoAberta, finalizadasNaSemana, atividadesDaSemana, listaDeloads, seriesDaSemana] =
+          await Promise.all([
+            repo.treinosDoCiclo(u, ciclo.id),
+            repo.sessaoAberta(u),
+            repo.finalizadasEntre(u, segunda, domingo),
+            repo.atividadesEntre(u, segunda, domingo),
+            repo.deloads(u),
+            repo.seriesEntre(u, segunda, domingo),
+          ]);
+        // Os avisos de deload olham só semanas completas: até o domingo passado.
+        const deloads = new Set(listaDeloads);
+        const fim = fimSemanasCompletas(data);
+        const inicioQueda = inicioJanelaQueda(data, deloads);
+        const [finalizadasContagem, seriesFinalizadas] = await Promise.all([
+          repo.finalizadasEntre(u, inicioContagem(ciclo.dataInicio, deloads, data), fim),
+          inicioQueda ? repo.seriesFinalizadasEntre(u, inicioQueda, fim) : Promise.resolve([]),
         ]);
+        const deload = montarDeloadHoje({
+          hoje: data,
+          cicloInicio: ciclo.dataInicio,
+          deloads,
+          datasFinalizadas: finalizadasContagem.map((s) => s.data),
+          seriesFinalizadas,
+          seriesNaSemana: seriesDaSemana.length > 0,
+        });
         return c.json(
-          montarHoje({ hoje: data, ciclo, treinos, sessaoAberta, finalizadasNaSemana, atividadesDaSemana }),
+          montarHoje({ hoje: data, ciclo, treinos, sessaoAberta, finalizadasNaSemana, atividadesDaSemana, deload }),
           200,
         );
       })
@@ -85,14 +106,17 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         const treino = treinoId === null ? null : await repo.treinoDoCiclo(treinoId, ciclo.id);
         if (!treino) return c.json({ erro: "Treino não encontrado." }, 404);
 
-        const [itens, opcoes, sessaoAberta, finalizadaHoje] = await Promise.all([
+        const [itens, opcoes, sessaoAberta, finalizadaHoje, listaDeloads] = await Promise.all([
           repo.itensDoTreino(treino.id),
           repo.opcoesDoTreino(treino.id),
           repo.sessaoAberta(u),
           repo.finalizadaDoTreinoNoDia(u, treino.id, data),
+          repo.deloads(u),
         ]);
+        const deloads = new Set(listaDeloads);
         const exercicioIds = [...new Set(opcoes.map((o) => o.exercicioId))];
-        const ultimas = escolherUltimasSessoes(await repo.candidatasUltima(u, exercicioIds));
+        // Sessões de deload não contam como "última sessão" (ver escolherUltimasSessoes).
+        const ultimas = escolherUltimasSessoes(await repo.candidatasUltima(u, exercicioIds), deloads);
         const sessoes = [...new Set([...ultimas.values()].map((l) => l.sessaoId))];
         const deste = sessaoAberta?.treinoId === treino.id ? sessaoAberta : null;
         const series = await repo.seriesDasSessoes(u, deste ? [...sessoes, deste.id] : sessoes);
@@ -118,6 +142,7 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
             sessaoAberta: deste,
             seriesAbertas: series,
             finalizadaHoje,
+            deloads,
           }),
           200,
         );
@@ -219,7 +244,8 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         const lidos = lerExercicios(c.req.query("exercicios"));
         if (!lidos.ok) return c.json({ erro: lidos.erro }, 400);
         // Todos os treinos e ciclos; sem paginação no MVP.
-        const entradas = montarHistorico(await repo.historico(u, lidos.ids));
+        const [linhas, deloads] = await Promise.all([repo.historico(u, lidos.ids), repo.deloads(u)]);
+        const entradas = montarHistorico(linhas, new Set(deloads));
         return c.json({ entradas } satisfies RespostaHistorico, 200);
       })
 
@@ -275,9 +301,10 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         const ciclo = await repo.cicloAtual(u, data);
         if (!ciclo) return c.json({ erro: SEM_CICLO }, 409);
         const fim = somarDias(semana.inicio, 6);
-        const [series, itensPlanejados] = await Promise.all([
+        const [series, itensPlanejados, deloads] = await Promise.all([
           repo.seriesEntre(u, semana.inicio, fim),
           repo.itensPlanejadosDoCiclo(ciclo.id),
+          repo.deloads(u),
         ]);
         const exercicioIds = [...new Set([...series, ...itensPlanejados].map((x) => x.exercicioId))];
         const musculos = await repo.musculosDosExercicios(exercicioIds);
@@ -288,6 +315,7 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
             series,
             itensPlanejados,
             musculos,
+            deload: deloads.includes(semana.inicio),
           }) satisfies RespostaVolume,
           200,
         );
@@ -301,10 +329,11 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         if (!sessao) return c.json({ erro: "Sessão não encontrada." }, 404);
         if (sessao.finalizadaEm !== null) return c.json({ erro: "A sessão já foi finalizada." }, 400);
 
-        const [itens, opcoes, series] = await Promise.all([
+        const [itens, opcoes, series, deloads] = await Promise.all([
           repo.itensDoTreino(sessao.treinoId),
           repo.opcoesDoTreino(sessao.treinoId),
           repo.seriesDasSessoes(u, [sessao.id]),
+          repo.deloads(u),
         ]);
         const finalizada = await repo.finalizarSessao(u, sessao.id);
         if (!finalizada?.finalizadaEm) return c.json({ erro: "A sessão já foi finalizada." }, 400);
@@ -312,10 +341,40 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
           {
             id: finalizada.id,
             finalizadaEm: finalizada.finalizadaEm,
-            faltam: faltamNaSessao(itens, opcoes, series),
+            // A meta reduzida vale pela semana da sessão.
+            faltam: faltamNaSessao(itens, opcoes, series, emSemanaDeload(sessao.data, new Set(deloads))),
           } satisfies RespostaFinalizar,
           200,
         );
+      })
+
+      // Semana de deload: só a atual ou a próxima podem ser marcadas ou desmarcadas.
+      .post("/deloads", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const corpo = await c.req.json<unknown>().catch(() => null);
+        const lida = lerSemanaDeload((corpo as { semanaInicio?: unknown } | null)?.semanaInicio, hoje());
+        if (!lida.ok) return c.json({ erro: lida.erro }, 400);
+        const jaMarcada = { erro: "Essa semana já está marcada como deload." };
+        if ((await repo.deloads(u)).includes(lida.semana)) return c.json(jaMarcada, 409);
+        try {
+          await repo.criarDeload(u, lida.semana);
+        } catch (e) {
+          // Outra requisição marcou entre a checagem e o insert.
+          if (ehConflitoDeload(e)) return c.json(jaMarcada, 409);
+          throw e;
+        }
+        return c.json({ semanaInicio: lida.semana } satisfies RespostaDeload, 201);
+      })
+
+      .delete("/deloads/:semanaInicio", async (c) => {
+        const u = c.get("usuarioId");
+        const lida = lerSemanaDeload(c.req.param("semanaInicio"), hoje());
+        if (!lida.ok) return c.json({ erro: lida.erro }, 400);
+        if (!(await repositorio(c.env.DB).apagarDeload(u, lida.semana))) {
+          return c.json({ erro: "Essa semana não está marcada como deload." }, 404);
+        }
+        return c.body(null, 204);
       })
   );
 }

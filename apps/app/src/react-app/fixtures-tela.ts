@@ -56,6 +56,7 @@ export const treinoTela = (p: Partial<RespostaTreino> = {}): RespostaTreino => (
   nome: "Superior A",
   diaSemana: 2,
   semana: 3,
+  deload: false,
   itens: [itemTela()],
   sessaoAberta: { id: 9, data: "2026-12-29", faltam: 3, series: [], observacao: null },
   finalizadaHoje: null,
@@ -76,5 +77,6 @@ export const entradaTela = (p: Partial<EntradaHistorico> = {}): EntradaHistorico
   subiu: false,
   cargaAnterior: null,
   emAndamento: false,
+  deload: false,
   ...p,
 });

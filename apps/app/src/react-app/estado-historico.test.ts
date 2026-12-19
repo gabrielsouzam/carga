@@ -60,6 +60,9 @@ describe("textos de cada sessão", () => {
       texto: "Em andamento",
       direcao: null,
     });
+    expect(seloHistorico(entradaTela({ deload: true }))).toEqual({ texto: "Deload", direcao: null });
+    // A sessão aberta numa semana de deload mostra primeiro que está em andamento.
+    expect(seloHistorico(entradaTela({ deload: true, emAndamento: true }))?.texto).toBe("Em andamento");
     expect(seloHistorico(entradaTela({ subiu: true, carga: 62.5, cargaAnterior: 60 }))).toEqual({
       texto: "Carga subiu, 60 → 62,5 kg",
       direcao: "subir",

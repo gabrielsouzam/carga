@@ -220,3 +220,22 @@ export const atividade = sqliteTable(
   },
   (t) => [index("atividade_usuario_data_idx").on(t.usuarioId, t.data)],
 );
+
+/**
+ * Semanas marcadas como deload, pela segunda-feira. Na semana de deload a meta é metade das
+ * séries, e as sessões dela não contam como "última sessão" nem como anterior no histórico.
+ * Só a semana atual ou a próxima podem ser marcadas ou desmarcadas (regra no domain).
+ */
+export const deload = sqliteTable(
+  "deload",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    usuarioId: integer("usuario_id")
+      .notNull()
+      .references(() => usuario.id),
+    /** YYYY-MM-DD, sempre uma segunda-feira. */
+    semanaInicio: text("semana_inicio").notNull(),
+    criadoEm: text("criado_em").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [uniqueIndex("deload_usuario_semana_unq").on(t.usuarioId, t.semanaInicio)],
+);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  textoSeries,
   dataCurtaSemana,
   dataPorExtenso,
   formatarCarga,
@@ -108,5 +109,12 @@ describe("formatação de atividades", () => {
     [605, "10:05/km"],
   ])("ritmo %s → %s", (seg, texto) => {
     expect(formatarRitmo(seg)).toBe(texto);
+  });
+});
+
+describe("textoSeries", () => {
+  it("singular com 1 (a meta reduzida do deload chega a 1)", () => {
+    expect(textoSeries(1)).toBe("1 série");
+    expect(textoSeries(2)).toBe("2 séries");
   });
 });

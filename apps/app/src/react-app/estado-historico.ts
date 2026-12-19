@@ -1,4 +1,5 @@
 import type { EntradaHistorico, ItemDoTreino } from "../worker/api/tipos";
+import { ROTULO_DELOAD } from "./estado-deload";
 import { rotuloLinha } from "./estado-registro";
 import { valorCarga } from "./estado-treino";
 import { dataCurtaSemana, formatarNumero } from "./formatar";
@@ -45,13 +46,15 @@ export function mostrarVariacao(item: ItemDoTreino, filtro: Filtro): boolean {
 export const textoData = (e: Pick<EntradaHistorico, "data">) => dataCurtaSemana(e.data);
 
 /**
- * Selo da sessão: "Em andamento" na aberta; "Carga subiu, 60 → 62,5 kg" quando subiu
+ * Selo da sessão: "Em andamento" na aberta; "Deload" na sessão de semana de deload (que
+ * nunca tem `subiu`); "Carga subiu, 60 → 62,5 kg" quando subiu
  * (na corporal, "Carga subiu, corpo → 2 kg"); na assistida, "Assistência caiu, 20 → 15 kg".
  */
 export function seloHistorico(
-  e: Pick<EntradaHistorico, "emAndamento" | "subiu" | "carga" | "cargaAnterior" | "tipoCarga">,
+  e: Pick<EntradaHistorico, "emAndamento" | "deload" | "subiu" | "carga" | "cargaAnterior" | "tipoCarga">,
 ): { texto: string; direcao: "subir" | "descer" | null } | null {
   if (e.emAndamento) return { texto: "Em andamento", direcao: null };
+  if (e.deload) return { texto: ROTULO_DELOAD, direcao: null };
   if (!e.subiu) return null;
   const assistida = e.tipoCarga === "assistida";
   const titulo = assistida ? "Assistência caiu" : "Carga subiu";

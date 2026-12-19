@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { RespostaVolume } from "../../worker/api/tipos";
 import { pedir } from "../api";
+import { anotacaoVolume } from "../estado-deload";
 import {
   TEXTO_SEMANA_VAZIA,
   barraVolume,
@@ -70,6 +71,7 @@ export function Volume({ voltar }: { voltar: () => void }) {
         <p className="secundario historico-estado">Carregando…</p>
       ) : (
         <>
+          {anotacaoVolume(dados) && <p className="nota anotacao-volume">{anotacaoVolume(dados)}</p>}
           {semanaVazia(dados) && <p className="historico-estado historico-vazio">{TEXTO_SEMANA_VAZIA}</p>}
           <ol className="lista-volume" aria-label="Volume por músculo">
             {dados.musculos.map((m) => {

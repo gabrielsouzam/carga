@@ -49,10 +49,21 @@ describe("faltamNaSessao", () => {
       serie({ itemId: 2, exercicioId: 21, numero: 1, lado: "E" }),
     ];
     // item 1: 6 - 2 = 4; item 2 com a variação por lado: 4 - 1 = 3.
-    expect(faltamNaSessao(itens, opcoes, series)).toBe(7);
+    expect(faltamNaSessao(itens, opcoes, series, false)).toBe(7);
   });
 
   it("sem registro, usa a opção padrão", () => {
-    expect(faltamNaSessao([item({ series: 3 })], [opcao({ porLado: true })], [])).toBe(6);
+    expect(faltamNaSessao([item({ series: 3 })], [opcao({ porLado: true })], [], false)).toBe(6);
+  });
+
+  it("na semana de deload, conta a meta reduzida (metade, para cima), nos dois lados", () => {
+    const itens = [item({ id: 1, series: 3 }), item({ id: 2, series: 2 })];
+    const opcoes = [opcao({ itemId: 1, exercicioId: 10, porLado: true }), opcao({ itemId: 2, exercicioId: 20 })];
+    const series = [serie({ itemId: 1, exercicioId: 10, numero: 1, lado: "E" })];
+    // item 1: 2 séries × 2 lados - 1 = 3; item 2: 1 série = 1.
+    expect(faltamNaSessao(itens, opcoes, series, true)).toBe(4);
+    // Uma série além da meta reduzida não diminui a conta.
+    const alem = [serie({ itemId: 2, exercicioId: 20, numero: 2 })];
+    expect(faltamNaSessao([item({ id: 2, series: 2 })], opcoes, alem, true)).toBe(1);
   });
 });

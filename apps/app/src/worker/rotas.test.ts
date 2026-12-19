@@ -80,6 +80,8 @@ describe("rotas", () => {
       ["PATCH", "/api/atividades/1"],
       ["DELETE", "/api/atividades/1"],
       ["GET", "/api/volume"],
+      ["POST", "/api/deloads"],
+      ["DELETE", "/api/deloads/2026-12-14"],
     ]) {
       expect((await app.request(caminho!, { method: metodo }, env)).status, `${metodo} ${caminho}`).toBe(401);
     }
@@ -216,6 +218,9 @@ describe("rotas", () => {
       sessaoAberta: async () => null,
       finalizadasEntre,
       atividadesEntre,
+      deloads: async () => [],
+      seriesEntre: async () => [],
+      seriesFinalizadasEntre: async () => [],
     });
     const r = await pedir("/api/hoje");
     expect(r.status).toBe(200);
@@ -223,11 +228,126 @@ describe("rotas", () => {
       data: "2026-12-17",
       treinoDoDia: null,
       semana: 1,
-      diasFeitos: [],
+      feitosNaSemana: [],
       atividadesDaSemana: [{ id: 3, data: "2026-12-16", ritmoSegKm: 323 }],
+      deload: { semanaAtual: false, proximaSemana: false, seriesNaSemana: false, aviso: null },
     });
     expect(finalizadasEntre).toHaveBeenCalledWith(USUARIO, "2026-12-14", "2026-12-20");
     expect(atividadesEntre).toHaveBeenCalledWith(USUARIO, "2026-12-14", "2026-12-20");
+  });
+
+  it("GET /api/hoje avisa o deload pelas semanas completas desde o início do ciclo", async () => {
+    // Ciclo começou em 26/10: sete semanas completas com treino até o domingo 13/12.
+    const quartas = ["2026-10-28", "2026-11-04", "2026-11-11", "2026-11-18", "2026-11-25", "2026-12-02", "2026-12-09"];
+    const finalizadasEntre = vi.fn(async (_u: number, de: string, ate: string) =>
+      quartas.filter((d) => d >= de && d <= ate).map((data) => ({ treinoId: 1, data })),
+    );
+    const seriesFinalizadasEntre = vi.fn(async () => []);
+    const { pedir } = montar({
+      cicloAtual: async () => ({ id: 1, dataInicio: "2026-10-26" }),
+      treinosDoCiclo: async () => [],
+      sessaoAberta: async () => null,
+      finalizadasEntre,
+      atividadesEntre: async () => [],
+      deloads: async () => [],
+      seriesEntre: async () => [{ sessaoId: 9, itemId: 1, exercicioId: 10, numero: 1, lado: null }],
+      seriesFinalizadasEntre,
+    });
+    const r = await pedir("/api/hoje");
+    expect(await r.json()).toMatchObject({
+      deload: { semanaAtual: false, seriesNaSemana: true, aviso: { tipo: "considere", texto: "Considere uma semana de deload" } },
+    });
+    expect(finalizadasEntre).toHaveBeenCalledWith(USUARIO, "2026-10-26", "2026-12-13");
+    // Queda: semana passada e retrasada, mais a anterior à retrasada.
+    expect(seriesFinalizadasEntre).toHaveBeenCalledWith(USUARIO, "2026-11-23", "2026-12-13");
+  });
+
+  it("GET /api/hoje na semana de deload não avisa e marca a semana", async () => {
+    const { pedir } = montar({
+      cicloAtual: async () => ({ id: 1, dataInicio: "2026-09-07" }),
+      treinosDoCiclo: async () => [],
+      sessaoAberta: async () => null,
+      finalizadasEntre: async () => [{ treinoId: 1, data: "2026-12-02" }],
+      atividadesEntre: async () => [],
+      deloads: async () => ["2026-12-14"],
+      seriesEntre: async () => [],
+      seriesFinalizadasEntre: async () => [],
+    });
+    expect(await (await pedir("/api/hoje")).json()).toMatchObject({
+      deload: { semanaAtual: true, proximaSemana: false, aviso: null },
+    });
+  });
+
+  describe("deloads", () => {
+    it("POST marca a semana atual e responde 201", async () => {
+      const criarDeload = vi.fn(async () => {});
+      const { pedir, json } = montar({ deloads: async () => [], criarDeload });
+      const r = await pedir("/api/deloads", json("POST", { semanaInicio: "2026-12-14" }));
+      expect(r.status).toBe(201);
+      expect(await r.json()).toEqual({ semanaInicio: "2026-12-14" });
+      expect(criarDeload).toHaveBeenCalledWith(USUARIO, "2026-12-14");
+    });
+
+    it("POST aceita a próxima semana", async () => {
+      const { pedir, json } = montar({ deloads: async () => [], criarDeload: async () => {} });
+      expect((await pedir("/api/deloads", json("POST", { semanaInicio: "2026-12-21" }))).status).toBe(201);
+    });
+
+    it("POST responde 400 sem gravar: data inválida, não é segunda, semana passada ou além da próxima", async () => {
+      const criarDeload = vi.fn();
+      const { pedir, json } = montar({ criarDeload });
+      for (const [semanaInicio, erro] of [
+        [undefined, /semanaInicio/],
+        ["2026-02-30", /AAAA-MM-DD/],
+        ["2026-12-16", /segunda-feira/],
+        ["2026-12-07", /já passou/],
+        ["2026-12-28", /atual ou a próxima/],
+      ] as const) {
+        const r = await pedir("/api/deloads", json("POST", { semanaInicio }));
+        expect(r.status, String(semanaInicio)).toBe(400);
+        expect(((await r.json()) as { erro: string }).erro).toMatch(erro);
+      }
+      expect(criarDeload).not.toHaveBeenCalled();
+    });
+
+    it("POST responde 409 para semana já marcada", async () => {
+      const criarDeload = vi.fn();
+      const { pedir, json } = montar({ deloads: async () => ["2026-12-14"], criarDeload });
+      const r = await pedir("/api/deloads", json("POST", { semanaInicio: "2026-12-14" }));
+      expect(r.status).toBe(409);
+      expect(criarDeload).not.toHaveBeenCalled();
+    });
+
+    it("POST trata o erro do índice único como 409", async () => {
+      const { pedir, json } = montar({
+        deloads: async () => [],
+        criarDeload: async () => {
+          throw new Error("UNIQUE constraint failed: deload.usuario_id, deload.semana_inicio");
+        },
+      });
+      expect((await pedir("/api/deloads", json("POST", { semanaInicio: "2026-12-14" }))).status).toBe(409);
+    });
+
+    it("DELETE desmarca e responde 204", async () => {
+      const apagarDeload = vi.fn(async () => true);
+      const { pedir } = montar({ apagarDeload });
+      expect((await pedir("/api/deloads/2026-12-21", { method: "DELETE" })).status).toBe(204);
+      expect(apagarDeload).toHaveBeenCalledWith(USUARIO, "2026-12-21");
+    });
+
+    it("DELETE responde 404 para semana não marcada", async () => {
+      const { pedir } = montar({ apagarDeload: async () => false });
+      expect((await pedir("/api/deloads/2026-12-14", { method: "DELETE" })).status).toBe(404);
+    });
+
+    it("DELETE responde 400 para semana passada ou que não é segunda, sem apagar", async () => {
+      const apagarDeload = vi.fn();
+      const { pedir } = montar({ apagarDeload });
+      for (const semana of ["2026-12-07", "2026-12-15", "2026-12-28", "x"]) {
+        expect((await pedir(`/api/deloads/${semana}`, { method: "DELETE" })).status, semana).toBe(400);
+      }
+      expect(apagarDeload).not.toHaveBeenCalled();
+    });
   });
 
   describe("PATCH /api/sessoes/:id", () => {
@@ -294,15 +414,17 @@ describe("rotas", () => {
           tipoCarga: "normal" as const,
         },
       ]);
-      const { pedir } = montar({ historico });
+      const { pedir } = montar({ historico, deloads: async () => ["2026-12-14"] });
       const r = await pedir("/api/historico?exercicios=10,11");
       expect(r.status).toBe(200);
       expect(historico).toHaveBeenCalledWith(USUARIO, [10, 11]);
-      expect(await r.json()).toMatchObject({ entradas: [{ sessaoId: 3, nomeCurto: "Livre", carga: 60, emAndamento: false }] });
+      expect(await r.json()).toMatchObject({
+        entradas: [{ sessaoId: 3, nomeCurto: "Livre", carga: 60, emAndamento: false, deload: true }],
+      });
     });
 
     it("exercício nunca feito dá lista vazia", async () => {
-      const { pedir } = montar({ historico: async () => [] });
+      const { pedir } = montar({ historico: async () => [], deloads: async () => [] });
       const r = await pedir("/api/historico?exercicios=999");
       expect(r.status).toBe(200);
       expect(await r.json()).toEqual({ entradas: [] });
@@ -336,14 +458,20 @@ describe("rotas", () => {
         { exercicioId: 11, musculo: "quadriceps" as const, papel: "direto" as const },
         { exercicioId: 11, musculo: "gluteo" as const, papel: "indireto" as const },
       ]);
-      const { pedir } = montar({ cicloAtual: async () => ciclo, seriesEntre, itensPlanejadosDoCiclo, musculosDosExercicios });
+      const { pedir } = montar({
+        cicloAtual: async () => ciclo,
+        seriesEntre,
+        itensPlanejadosDoCiclo,
+        musculosDosExercicios,
+        deloads: async () => [],
+      });
       const r = await pedir("/api/volume");
       expect(r.status).toBe(200);
       expect(seriesEntre).toHaveBeenCalledWith(USUARIO, "2026-12-14", "2026-12-20");
       expect(itensPlanejadosDoCiclo).toHaveBeenCalledWith(ciclo.id);
       expect(musculosDosExercicios).toHaveBeenCalledWith([11, 10]);
       const corpo = (await r.json()) as { inicio: string; fim: string; musculos: { musculo: string }[] };
-      expect(corpo).toMatchObject({ inicio: "2026-12-14", fim: "2026-12-20", inicioSemanaAtual: "2026-12-14" });
+      expect(corpo).toMatchObject({ inicio: "2026-12-14", fim: "2026-12-20", inicioSemanaAtual: "2026-12-14", deload: false });
       expect(corpo.musculos.find((m) => m.musculo === "quadriceps")).toEqual({
         musculo: "quadriceps",
         nome: "Quadríceps",
@@ -359,10 +487,41 @@ describe("rotas", () => {
         seriesEntre,
         itensPlanejadosDoCiclo: async () => [],
         musculosDosExercicios: async () => [],
+        deloads: async () => [],
       });
       expect((await pedir("/api/volume?semana=2026-11-30")).status).toBe(200);
       expect(seriesEntre).toHaveBeenCalledWith(USUARIO, "2026-11-30", "2026-12-06");
     });
+
+    it("usa a meta reduzida no planejado da semana de deload", async () => {
+      const { pedir } = montar({
+        cicloAtual: async () => ciclo,
+        seriesEntre: async () => [],
+        itensPlanejadosDoCiclo: async () => [{ itemId: 1, series: 3, exercicioId: 10 }],
+        musculosDosExercicios: async () => [{ exercicioId: 10, musculo: "quadriceps" as const, papel: "direto" as const }],
+        deloads: async () => ["2026-12-07"],
+      });
+      const corpo = (await (await pedir("/api/volume?semana=2026-12-07")).json()) as {
+        deload: boolean;
+        musculos: { musculo: string; planejado: { diretas: number } }[];
+      };
+      expect(corpo.deload).toBe(true);
+      expect(corpo.musculos.find((m) => m.musculo === "quadriceps")!.planejado.diretas).toBe(2);
+    });
+  });
+
+  it("POST /finalizar conta o que falta pela meta reduzida da semana da sessão", async () => {
+    const base = {
+      sessaoDoUsuario: async () => sessao({ id: 1, treinoId: 2, data: "2026-12-15" }),
+      itensDoTreino: async () => [item({ id: 1, treinoId: 2, series: 3 })],
+      opcoesDoTreino: async () => [opcao()],
+      seriesDasSessoes: async () => [],
+      finalizarSessao: async () => sessao({ id: 1, treinoId: 2, data: "2026-12-15", finalizadaEm: "2026-12-17 20:00:00" }),
+    };
+    const comDeload = montar({ ...base, deloads: async () => ["2026-12-14"] });
+    expect(await (await comDeload.pedir("/api/sessoes/1/finalizar", { method: "POST" })).json()).toMatchObject({ faltam: 2 });
+    const semDeload = montar({ ...base, deloads: async () => ["2026-12-21"] });
+    expect(await (await semDeload.pedir("/api/sessoes/1/finalizar", { method: "POST" })).json()).toMatchObject({ faltam: 3 });
   });
 
   it("DELETE responde 400 com a sessão finalizada", async () => {

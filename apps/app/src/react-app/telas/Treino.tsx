@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { RespostaFinalizar, RespostaObservacao, RespostaTreino } from "../../worker/api/tipos";
 import { pedir } from "../api";
+import { rotuloDeload } from "../estado-deload";
 import type { Rascunhos } from "../estado-registro";
 import {
   type Escolhas,
@@ -146,6 +147,8 @@ export function Treino({ treinoId, voltar }: Props) {
     setErro(r.erro);
   }
 
+  const rotuloMeta = rotuloDeload(treino.deload);
+
   return (
     <main className="tela treino">
       <BotaoVoltar rotulo="Hoje" voltar={voltar} />
@@ -167,7 +170,10 @@ export function Treino({ treinoId, voltar }: Props) {
               <span className="numero">{i + 1}</span>
               <span className="textos">
                 <span className="nome">{op.nome}</span>
-                <span className="meta">{textoMeta(item.meta)}</span>
+                <span className="meta">
+                  {textoMeta(item.meta)}
+                  {rotuloMeta && <span className="rotulo-deload">{rotuloMeta}</span>}
+                </span>
                 {sug ? (
                   <span className="sugestao">
                     {op.sugestao?.direcao === "descer" ? <IconeDescer /> : <IconeSubir />}

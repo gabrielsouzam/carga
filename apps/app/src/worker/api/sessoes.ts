@@ -1,4 +1,4 @@
-import { seriesQueFaltam } from "@carga/domain";
+import { seriesNoDeload, seriesQueFaltam } from "@carga/domain";
 import type { LinhaItem, LinhaOpcao, LinhaSerie, LinhaSessaoAberta } from "./linhas";
 
 export type DecisaoAbertura =
@@ -30,16 +30,17 @@ export function ehConflitoSessaoAberta(erro: unknown): boolean {
 
 /**
  * Séries planejadas que faltam na sessão. Um item é por lado conforme a variação
- * registrada nele; sem registro, conforme a opção padrão.
+ * registrada nele; sem registro, conforme a opção padrão. Numa sessão de semana de deload,
+ * conta a meta reduzida (metade das séries, arredondando para cima).
  */
-export function faltamNaSessao(itens: LinhaItem[], opcoes: LinhaOpcao[], series: LinhaSerie[]): number {
+export function faltamNaSessao(itens: LinhaItem[], opcoes: LinhaOpcao[], series: LinhaSerie[], deload: boolean): number {
   return seriesQueFaltam(
     itens.map((item) => {
       const registradas = series.filter((s) => s.itemId === item.id);
       const doItem = opcoes.filter((o) => o.itemId === item.id);
       const usada = registradas[0] && doItem.find((o) => o.exercicioId === registradas[0]!.exercicioId);
       const opcao = usada ?? doItem.find((o) => o.padrao) ?? doItem[0];
-      return { series: item.series, porLado: opcao?.porLado ?? false, registradas };
+      return { series: deload ? seriesNoDeload(item.series) : item.series, porLado: opcao?.porLado ?? false, registradas };
     }),
   );
 }
