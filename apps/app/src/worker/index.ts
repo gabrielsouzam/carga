@@ -4,6 +4,7 @@ import { lerAtividadeNova, lerIntervalo, lerPatchAtividade, mesclarPatch, montar
 import { lerExercicios, montarHistorico } from "./api/historico";
 import { montarHoje, montarTreino } from "./api/montar";
 import { lerObservacao } from "./api/observacao";
+import { lerSemana, montarVolume } from "./api/volume";
 import { decidirAbertura, ehConflitoSessaoAberta, faltamNaSessao } from "./api/sessoes";
 import type { LinhaSessaoAberta } from "./api/linhas";
 import type {
@@ -14,6 +15,7 @@ import type {
   RespostaHistorico,
   RespostaObservacao,
   RespostaSessao,
+  RespostaVolume,
   SerieGravada,
 } from "./api/tipos";
 import { escolherUltimasSessoes } from "./api/ultima-sessao";
@@ -261,6 +263,34 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
           return c.json({ erro: "Atividade não encontrada." }, 404);
         }
         return c.body(null, 204);
+      })
+
+      // Volume da semana por músculo: feito (variação registrada) contra o planejado do ciclo atual.
+      .get("/volume", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const data = hoje();
+        const semana = lerSemana(c.req.query("semana"), data);
+        if (!semana.ok) return c.json({ erro: semana.erro }, 400);
+        const ciclo = await repo.cicloAtual(u, data);
+        if (!ciclo) return c.json({ erro: SEM_CICLO }, 409);
+        const fim = somarDias(semana.inicio, 6);
+        const [series, itensPlanejados] = await Promise.all([
+          repo.seriesEntre(u, semana.inicio, fim),
+          repo.itensPlanejadosDoCiclo(ciclo.id),
+        ]);
+        const exercicioIds = [...new Set([...series, ...itensPlanejados].map((x) => x.exercicioId))];
+        const musculos = await repo.musculosDosExercicios(exercicioIds);
+        return c.json(
+          montarVolume({
+            inicio: semana.inicio,
+            inicioSemanaAtual: segundaDaSemana(data),
+            series,
+            itensPlanejados,
+            musculos,
+          }) satisfies RespostaVolume,
+          200,
+        );
       })
 
       .post("/sessoes/:id/finalizar", async (c) => {

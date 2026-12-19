@@ -15,7 +15,7 @@ try {
   const contar = (tabela: string) => sql.match(new RegExp(`^INSERT INTO ${tabela} \\(`, "gm"))?.length ?? 0;
   console.log(`Seed gravado em ${arquivo}`);
   console.log(
-    ["exercicio", "treino", "item_treino", "opcao_item"].map((t) => `${t}: ${contar(t)}`).join(", "),
+    ["exercicio", "exercicio_musculo", "treino", "item_treino", "opcao_item"].map((t) => `${t}: ${contar(t)}`).join(", "),
   );
 } catch (e) {
   console.error(e instanceof Error ? e.message : e);

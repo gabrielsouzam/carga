@@ -27,6 +27,7 @@ describe("montarSeedSql com o plano real", () => {
     ["treino", 4],
     ["item_treino", 26],
     ["opcao_item", 34],
+    ["exercicio_musculo", 47],
   ])("insere %s %i vez(es)", (tabela, n) => {
     expect(inserts(sql, tabela)).toHaveLength(n);
   });
@@ -37,7 +38,7 @@ describe("montarSeedSql com o plano real", () => {
     expect(GUARDA_SESSOES).toContain("WHERE EXISTS (SELECT 1 FROM sessao)");
     const guarda = sql.indexOf(GUARDA_SESSOES);
     const deletes = [...sql.matchAll(/^DELETE FROM /gm)].map((m) => m.index);
-    expect(deletes).toHaveLength(5);
+    expect(deletes).toHaveLength(6);
     for (const d of deletes) expect(guarda).toBeLessThan(d);
   });
 
@@ -63,7 +64,7 @@ describe("montarSeedSql com o plano real", () => {
 
   it("apaga dos filhos para os pais, antes de inserir", () => {
     const ordem = [...sql.matchAll(/^DELETE FROM (\w+);/gm)].map((m) => m[1]);
-    expect(ordem).toEqual(["opcao_item", "item_treino", "treino", "ciclo", "exercicio"]);
+    expect(ordem).toEqual(["opcao_item", "item_treino", "treino", "ciclo", "exercicio_musculo", "exercicio"]);
     const ultimoDelete = sql.lastIndexOf("DELETE FROM ");
     const primeiroInsert = sql.search(/^INSERT INTO \w+ \([^)]*\) VALUES/m);
     expect(ultimoDelete).toBeLessThan(primeiroInsert);
@@ -120,6 +121,16 @@ describe("montarSeedSql com o plano real", () => {
     }
   });
 
+  it("insere os músculos com o id do exercício e o papel", () => {
+    const id = inserts(sql, "exercicio")
+      .find((l) => l.includes("'Supino reto com barra'"))!
+      .match(/VALUES \((\d+),/)![1];
+    expect(inserts(sql, "exercicio_musculo").filter((l) => l.includes(`VALUES (${id}, `))).toEqual([
+      `INSERT INTO exercicio_musculo (exercicio_id, musculo, papel) VALUES (${id}, 'peito', 'direto');`,
+      `INSERT INTO exercicio_musculo (exercicio_id, musculo, papel) VALUES (${id}, 'triceps', 'indireto');`,
+    ]);
+  });
+
   it("mantém acentos e o símbolo de grau", () => {
     expect(sql).toContain("'Leg press 45°'");
     expect(sql).toContain("'Desça até o joelho passar de 90°.'");
@@ -134,7 +145,14 @@ describe("escape de aspas simples", () => {
   });
 
   it("escapa nome, e-mail, exercício e observação no SQL", () => {
-    const ex: ExercicioPlano = { nome: "Rosca 'martelo'", nomeCurto: "D'outra", tipoCarga: "normal", porLado: false, incremento: 2 };
+    const ex: ExercicioPlano = {
+      nome: "Rosca 'martelo'",
+      nomeCurto: "D'outra",
+      tipoCarga: "normal",
+      porLado: false,
+      incremento: 2,
+      musculos: { direto: ["biceps"], indireto: [] },
+    };
     const p: TreinoPlano[] = [
       {
         nome: "Treino d'teste",

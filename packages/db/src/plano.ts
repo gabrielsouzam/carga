@@ -1,4 +1,4 @@
-import type { TipoCarga } from "@carga/domain";
+import type { Musculo, MusculosExercicio, TipoCarga } from "@carga/domain";
 
 /*
  * Plano inicial (documento "Treino híbrido Upper/Lower", dez/2026).
@@ -16,6 +16,8 @@ export interface ExercicioPlano {
   tipoCarga: TipoCarga;
   porLado: boolean;
   incremento: number;
+  /** Músculos para o volume semanal. As variações de um item têm o mesmo mapeamento. */
+  musculos: MusculosExercicio;
 }
 
 export interface ItemPlano {
@@ -40,48 +42,69 @@ const ex = (
   nome: string,
   nomeCurto: string,
   incremento: number,
+  musculos: MusculosExercicio,
   extra: Partial<Pick<ExercicioPlano, "tipoCarga" | "porLado">> = {},
 ): ExercicioPlano => ({
   nome,
   nomeCurto,
   incremento,
+  musculos,
   tipoCarga: extra.tipoCarga ?? "normal",
   porLado: extra.porLado ?? false,
 });
 
+const musc = (direto: Musculo[], indireto: Musculo[] = []): MusculosExercicio => ({ direto, indireto });
+
+/** Mapeamentos de músculo (direto e indireto), a partir do documento do plano. */
+const M = {
+  peitoTriceps: musc(["peito"], ["triceps"]),
+  peito: musc(["peito"]),
+  costasBiceps: musc(["costas"], ["biceps"]),
+  deltoideLateral: musc(["deltoide_lateral"]),
+  triceps: musc(["triceps"]),
+  biceps: musc(["biceps"]),
+  quadricepsGluteo: musc(["quadriceps"], ["gluteo"]),
+  quadriceps: musc(["quadriceps"]),
+  posterior: musc(["posterior"]),
+  posteriorGluteo: musc(["posterior"], ["gluteo"]),
+  gluteoPosterior: musc(["gluteo"], ["posterior"]),
+  panturrilha: musc(["panturrilha"]),
+  abdomen: musc(["abdomen"]),
+};
+
 const E = {
-  agachamentoLivre: ex("Agachamento livre", "Livre", 2.5),
-  agachamentoHack: ex("Agachamento no hack", "Hack", 5),
-  legPress: ex("Leg press 45°", "Leg press", 5),
-  extensora: ex("Cadeira extensora", "Extensora", 5),
-  mesaFlexora: ex("Mesa flexora sentada", "Mesa flexora", 5),
-  panturrilhaMaquina: ex("Panturrilha em pé na máquina", "Máquina", 5),
-  panturrilhaSmith: ex("Panturrilha em pé no smith", "Smith", 5),
-  panturrilhaLegPress: ex("Panturrilha no leg press", "Leg press", 5),
-  abdominalPolia: ex("Abdominal ajoelhado na polia", "Abdominal", 5),
-  supinoReto: ex("Supino reto com barra", "Supino", 2.5),
-  remadaHalteres: ex("Remada com halteres apoiado no banco inclinado", "Remada", 2),
-  supinoInclinadoHalteres: ex("Supino inclinado com halteres", "Inclinado", 2),
-  puxadaAberta: ex("Puxada frontal com pegada aberta", "Puxada", 5),
-  elevacaoLateralHalteres: ex("Elevação lateral com halteres", "Elevação", 1),
-  tricepsFrances: ex("Tríceps francês na polia com corda", "Tríceps", 2.5),
-  roscaInclinada: ex("Rosca inclinada com halteres", "Rosca", 2),
-  barraGraviton: ex("Barra fixa no graviton", "Barra fixa", 5, { tipoCarga: "assistida" }),
-  puxadaSupinada: ex("Puxada com pegada supinada", "Puxada supinada", 5),
-  supinoInclinadoBarra: ex("Supino inclinado com barra", "Barra", 2.5),
-  supinoInclinadoMaquina: ex("Supino inclinado na máquina", "Máquina", 5),
-  remadaBaixa: ex("Remada baixa no cabo com triângulo", "Remada baixa", 5),
-  crucifixoCabo: ex("Crucifixo no cabo", "Cabo", 2.5),
-  peckDeck: ex("Peck deck", "Peck deck", 5),
-  elevacaoLateralCabo: ex("Elevação lateral no cabo", "Elevação no cabo", 2.5, { porLado: true }),
-  tricepsTesta: ex("Tríceps testa com barra W", "Tríceps testa", 2),
-  roscaScottBarra: ex("Rosca Scott com barra W", "Barra W", 2),
-  roscaScottMaquina: ex("Rosca Scott na máquina", "Máquina", 5),
-  stiff: ex("Stiff (terra romeno) com barra", "Stiff", 2.5),
-  bulgaro: ex("Agachamento búlgaro com halteres", "Búlgaro", 2, { porLado: true }),
-  elevacaoPelvica: ex("Elevação pélvica com barra", "Elevação pélvica", 2.5),
-  elevacaoPernasBarra: ex("Elevação de pernas na barra", "Na barra", 2, { tipoCarga: "corporal" }),
-  elevacaoPernasBanco: ex("Elevação de pernas no banco", "No banco", 2, { tipoCarga: "corporal" }),
+  agachamentoLivre: ex("Agachamento livre", "Livre", 2.5, M.quadricepsGluteo),
+  agachamentoHack: ex("Agachamento no hack", "Hack", 5, M.quadricepsGluteo),
+  legPress: ex("Leg press 45°", "Leg press", 5, M.quadricepsGluteo),
+  extensora: ex("Cadeira extensora", "Extensora", 5, M.quadriceps),
+  mesaFlexora: ex("Mesa flexora sentada", "Mesa flexora", 5, M.posterior),
+  panturrilhaMaquina: ex("Panturrilha em pé na máquina", "Máquina", 5, M.panturrilha),
+  panturrilhaSmith: ex("Panturrilha em pé no smith", "Smith", 5, M.panturrilha),
+  panturrilhaLegPress: ex("Panturrilha no leg press", "Leg press", 5, M.panturrilha),
+  abdominalPolia: ex("Abdominal ajoelhado na polia", "Abdominal", 5, M.abdomen),
+  supinoReto: ex("Supino reto com barra", "Supino", 2.5, M.peitoTriceps),
+  remadaHalteres: ex("Remada com halteres apoiado no banco inclinado", "Remada", 2, M.costasBiceps),
+  supinoInclinadoHalteres: ex("Supino inclinado com halteres", "Inclinado", 2, M.peitoTriceps),
+  puxadaAberta: ex("Puxada frontal com pegada aberta", "Puxada", 5, M.costasBiceps),
+  elevacaoLateralHalteres: ex("Elevação lateral com halteres", "Elevação", 1, M.deltoideLateral),
+  tricepsFrances: ex("Tríceps francês na polia com corda", "Tríceps", 2.5, M.triceps),
+  roscaInclinada: ex("Rosca inclinada com halteres", "Rosca", 2, M.biceps),
+  barraGraviton: ex("Barra fixa no graviton", "Barra fixa", 5, M.costasBiceps, { tipoCarga: "assistida" }),
+  puxadaSupinada: ex("Puxada com pegada supinada", "Puxada supinada", 5, M.costasBiceps),
+  supinoInclinadoBarra: ex("Supino inclinado com barra", "Barra", 2.5, M.peitoTriceps),
+  supinoInclinadoMaquina: ex("Supino inclinado na máquina", "Máquina", 5, M.peitoTriceps),
+  remadaBaixa: ex("Remada baixa no cabo com triângulo", "Remada baixa", 5, M.costasBiceps),
+  crucifixoCabo: ex("Crucifixo no cabo", "Cabo", 2.5, M.peito),
+  peckDeck: ex("Peck deck", "Peck deck", 5, M.peito),
+  elevacaoLateralCabo: ex("Elevação lateral no cabo", "Elevação no cabo", 2.5, M.deltoideLateral, { porLado: true }),
+  tricepsTesta: ex("Tríceps testa com barra W", "Tríceps testa", 2, M.triceps),
+  roscaScottBarra: ex("Rosca Scott com barra W", "Barra W", 2, M.biceps),
+  roscaScottMaquina: ex("Rosca Scott na máquina", "Máquina", 5, M.biceps),
+  stiff: ex("Stiff (terra romeno) com barra", "Stiff", 2.5, M.posteriorGluteo),
+  bulgaro: ex("Agachamento búlgaro com halteres", "Búlgaro", 2, M.quadricepsGluteo, { porLado: true }),
+  elevacaoPelvica: ex("Elevação pélvica com barra", "Elevação pélvica", 2.5, M.gluteoPosterior),
+  elevacaoPernasBarra: ex("Elevação de pernas na barra", "Na barra", 2, M.abdomen, { tipoCarga: "corporal" }),
+  elevacaoPernasBanco: ex("Elevação de pernas no banco", "No banco", 2, M.abdomen, { tipoCarga: "corporal" }),
 } as const;
 
 export const plano: TreinoPlano[] = [

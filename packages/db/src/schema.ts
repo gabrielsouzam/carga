@@ -3,7 +3,7 @@ import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from
 
 /*
  * Três partes:
- * - plano (ciclo, treino, item_treino, exercicio, opcao_item): o que deveria ser feito;
+ * - plano (ciclo, treino, item_treino, exercicio, exercicio_musculo, opcao_item): o que deveria ser feito;
  * - registro (sessao, serie): o que foi feito;
  * - atividade: corrida e futebol, fora do plano e da progressão.
  * Um ciclo novo é criado quando o plano muda, para o histórico continuar apontando
@@ -55,6 +55,36 @@ export const exercicio = sqliteTable("exercicio", {
   /** Menor salto de carga do equipamento, em kg. */
   incremento: real("incremento").notNull(),
 });
+
+/** Códigos de músculo. Iguais a MUSCULOS do domain (um teste confere). */
+export const CODIGOS_MUSCULO = [
+  "peito",
+  "costas",
+  "deltoide_lateral",
+  "triceps",
+  "biceps",
+  "quadriceps",
+  "posterior",
+  "gluteo",
+  "panturrilha",
+  "abdomen",
+] as const;
+
+/**
+ * Músculos trabalhados por um exercício, para o volume semanal (direta vale 1, indireta 0,5).
+ * Um exercício tem no máximo um papel por músculo. Vem do seed, a partir de plano.ts.
+ */
+export const exercicioMusculo = sqliteTable(
+  "exercicio_musculo",
+  {
+    exercicioId: integer("exercicio_id")
+      .notNull()
+      .references(() => exercicio.id),
+    musculo: text("musculo", { enum: CODIGOS_MUSCULO }).notNull(),
+    papel: text("papel", { enum: ["direto", "indireto"] }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.exercicioId, t.musculo] })],
+);
 
 /** A vaga dentro do treino: "exercício 1 do Inferior A, 3 × 6 a 10". */
 export const itemTreino = sqliteTable(

@@ -5,6 +5,7 @@ import { Atividades } from "./telas/Atividades";
 import { FormAtividade } from "./telas/FormAtividade";
 import { Hoje } from "./telas/Hoje";
 import { Treino } from "./telas/Treino";
+import { Volume } from "./telas/Volume";
 
 /**
  * O Registro de série vive dentro da tela Treino, que guarda a sessão e os rascunhos.
@@ -15,6 +16,7 @@ type Tela =
   | { nome: "hoje" }
   | { nome: "treino"; treinoId: number }
   | { nome: "atividades" }
+  | { nome: "volume" }
   | { nome: "atividade"; atividade?: AtividadeResposta; tipo?: TipoAtividade; origem: "hoje" | "atividades" };
 
 export default function App() {
@@ -32,6 +34,9 @@ export default function App() {
       />
     );
   }
+  if (tela.nome === "volume") {
+    return <Volume voltar={() => setTela({ nome: "hoje" })} />;
+  }
   if (tela.nome === "atividade") {
     const origem = tela.origem;
     return (
@@ -47,6 +52,7 @@ export default function App() {
     <Hoje
       abrirTreino={(treinoId) => setTela({ nome: "treino", treinoId })}
       abrirAtividades={() => setTela({ nome: "atividades" })}
+      abrirVolume={() => setTela({ nome: "volume" })}
       registrarAtividade={(tipo) => setTela({ nome: "atividade", tipo, origem: "hoje" })}
       editarAtividade={(atividade) => setTela({ nome: "atividade", atividade, origem: "hoje" })}
     />

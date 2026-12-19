@@ -4,3 +4,5 @@ export { FUSO_PADRAO, dataLocal, diaDaSemana, segundaDaSemana, somarDias } from 
 export * from "./progressao";
 export * from "./series";
 export * from "./atividades";
+export * from "./musculos";
+export * from "./volume";

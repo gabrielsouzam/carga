@@ -1,14 +1,17 @@
-import { atividade, ciclo, exercicio, itemTreino, opcaoItem, serie, sessao, treino } from "@carga/db";
+import { atividade, ciclo, exercicio, exercicioMusculo, itemTreino, opcaoItem, serie, sessao, treino } from "@carga/db";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { CamposAtividade } from "./api/atividades";
 import type {
   LinhaAtividade,
   LinhaCandidata,
   LinhaCiclo,
+  LinhaExercicioMusculo,
   LinhaHistorico,
   LinhaItem,
+  LinhaItemPlanejado,
   LinhaOpcao,
   LinhaSerie,
+  LinhaSerieVolume,
   LinhaSessao,
   LinhaSessaoAberta,
   LinhaTreino,
@@ -68,6 +71,11 @@ export interface Repositorio {
   atualizarAtividade(usuarioId: number, atividadeId: number, dados: CamposAtividade): Promise<LinhaAtividade | null>;
   /** false se a atividade não for do usuário. */
   apagarAtividade(usuarioId: number, atividadeId: number): Promise<boolean>;
+  /** Séries das sessões do usuário com data no intervalo, abertas ou finalizadas. */
+  seriesEntre(usuarioId: number, de: string, ate: string): Promise<LinhaSerieVolume[]>;
+  /** Itens do ciclo com a opção padrão de cada um. */
+  itensPlanejadosDoCiclo(cicloId: number): Promise<LinhaItemPlanejado[]>;
+  musculosDosExercicios(exercicioIds: number[]): Promise<LinhaExercicioMusculo[]>;
 }
 
 const colunasSerie = {
@@ -406,6 +414,41 @@ export function criarRepositorio(d1: D1Database): Repositorio {
         .where(and(eq(atividade.id, atividadeId), eq(atividade.usuarioId, usuarioId)))
         .returning({ id: atividade.id });
       return apagadas.length > 0;
+    },
+
+    seriesEntre(usuarioId, de, ate) {
+      return db
+        .select({
+          sessaoId: serie.sessaoId,
+          itemId: serie.itemId,
+          exercicioId: serie.exercicioId,
+          numero: serie.numero,
+          lado: serie.lado,
+        })
+        .from(serie)
+        .innerJoin(sessao, eq(sessao.id, serie.sessaoId))
+        .where(and(eq(sessao.usuarioId, usuarioId), gte(sessao.data, de), lte(sessao.data, ate)));
+    },
+
+    itensPlanejadosDoCiclo(cicloId) {
+      return db
+        .select({ itemId: itemTreino.id, series: itemTreino.series, exercicioId: opcaoItem.exercicioId })
+        .from(itemTreino)
+        .innerJoin(treino, eq(treino.id, itemTreino.treinoId))
+        .innerJoin(opcaoItem, and(eq(opcaoItem.itemId, itemTreino.id), eq(opcaoItem.padrao, true)))
+        .where(eq(treino.cicloId, cicloId));
+    },
+
+    async musculosDosExercicios(exercicioIds) {
+      if (exercicioIds.length === 0) return [];
+      return db
+        .select({
+          exercicioId: exercicioMusculo.exercicioId,
+          musculo: exercicioMusculo.musculo,
+          papel: exercicioMusculo.papel,
+        })
+        .from(exercicioMusculo)
+        .where(inArray(exercicioMusculo.exercicioId, exercicioIds));
     },
   };
 }

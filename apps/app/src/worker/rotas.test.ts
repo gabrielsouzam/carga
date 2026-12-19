@@ -79,6 +79,7 @@ describe("rotas", () => {
       ["POST", "/api/atividades"],
       ["PATCH", "/api/atividades/1"],
       ["DELETE", "/api/atividades/1"],
+      ["GET", "/api/volume"],
     ]) {
       expect((await app.request(caminho!, { method: metodo }, env)).status, `${metodo} ${caminho}`).toBe(401);
     }
@@ -305,6 +306,62 @@ describe("rotas", () => {
       const r = await pedir("/api/historico?exercicios=999");
       expect(r.status).toBe(200);
       expect(await r.json()).toEqual({ entradas: [] });
+    });
+  });
+
+  describe("GET /api/volume", () => {
+    it("responde 400 em português para semana inválida, que não é segunda ou futura", async () => {
+      const { pedir } = montar();
+      for (const [q, erro] of [
+        ["2026-13-01", "semana deve ser uma data AAAA-MM-DD."],
+        ["2026-12-15", "semana deve ser uma segunda-feira."],
+        ["2026-12-21", "A semana não pode ser no futuro."],
+      ]) {
+        const r = await pedir(`/api/volume?semana=${q}`);
+        expect(r.status, q).toBe(400);
+        expect(await r.json()).toEqual({ erro });
+      }
+    });
+
+    it("responde 409 sem ciclo", async () => {
+      const { pedir } = montar({ cicloAtual: async () => null });
+      expect((await pedir("/api/volume")).status).toBe(409);
+    });
+
+    it("usa a semana de hoje sem parâmetro e monta feito e planejado", async () => {
+      const seriesEntre = vi.fn(async () => [{ sessaoId: 5, itemId: 1, exercicioId: 11, numero: 1, lado: null }]);
+      const itensPlanejadosDoCiclo = vi.fn(async () => [{ itemId: 1, series: 3, exercicioId: 10 }]);
+      const musculosDosExercicios = vi.fn(async () => [
+        { exercicioId: 10, musculo: "quadriceps" as const, papel: "direto" as const },
+        { exercicioId: 11, musculo: "quadriceps" as const, papel: "direto" as const },
+        { exercicioId: 11, musculo: "gluteo" as const, papel: "indireto" as const },
+      ]);
+      const { pedir } = montar({ cicloAtual: async () => ciclo, seriesEntre, itensPlanejadosDoCiclo, musculosDosExercicios });
+      const r = await pedir("/api/volume");
+      expect(r.status).toBe(200);
+      expect(seriesEntre).toHaveBeenCalledWith(USUARIO, "2026-12-14", "2026-12-20");
+      expect(itensPlanejadosDoCiclo).toHaveBeenCalledWith(ciclo.id);
+      expect(musculosDosExercicios).toHaveBeenCalledWith([11, 10]);
+      const corpo = (await r.json()) as { inicio: string; fim: string; musculos: { musculo: string }[] };
+      expect(corpo).toMatchObject({ inicio: "2026-12-14", fim: "2026-12-20", inicioSemanaAtual: "2026-12-14" });
+      expect(corpo.musculos.find((m) => m.musculo === "quadriceps")).toEqual({
+        musculo: "quadriceps",
+        nome: "Quadríceps",
+        feito: { diretas: 1, indiretas: 0, total: 1 },
+        planejado: { diretas: 3, indiretas: 0, total: 3 },
+      });
+    });
+
+    it("aceita uma semana passada", async () => {
+      const seriesEntre = vi.fn(async () => []);
+      const { pedir } = montar({
+        cicloAtual: async () => ciclo,
+        seriesEntre,
+        itensPlanejadosDoCiclo: async () => [],
+        musculosDosExercicios: async () => [],
+      });
+      expect((await pedir("/api/volume?semana=2026-11-30")).status).toBe(200);
+      expect(seriesEntre).toHaveBeenCalledWith(USUARIO, "2026-11-30", "2026-12-06");
     });
   });
 

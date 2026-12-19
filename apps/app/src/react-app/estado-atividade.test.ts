@@ -3,10 +3,10 @@ import type { AtividadeResposta } from "../worker/api/tipos";
 import {
   corpoDoPatch,
   corpoDoRascunho,
-  diaFeito,
   diaSemMusculacao,
   lerDecimal,
   linhaListaAtividade,
+  marcaDia,
   passoEsforco,
   rascunhoInicial,
   resumoAtividade,
@@ -56,13 +56,42 @@ describe("textos", () => {
   });
 });
 
-describe("diaFeito", () => {
-  const dados = { diasFeitos: ["2026-12-14"], atividadesDaSemana: [corrida()] };
+describe("marcaDia", () => {
+  // Semana de 14/12/2026: segunda 14 (Inf A), quarta 16 (corrida), quinta 17 (futebol),
+  // sábado 19 (Inf B), domingo 20 (descanso).
+  const vazio = { diasFeitos: [] as string[], atividadesDaSemana: [] as AtividadeResposta[] };
 
-  it("marca musculação e atividade", () => {
-    expect(diaFeito("2026-12-14", dados)).toBe(true);
-    expect(diaFeito("2026-12-16", dados)).toBe(true);
-    expect(diaFeito("2026-12-15", dados)).toBe(false);
+  it("musculação feita no dia de treino tem a marca", () => {
+    expect(marcaDia("2026-12-14", { ...vazio, diasFeitos: ["2026-12-14"] })).toEqual({ feito: true, extra: false });
+  });
+
+  it("corrida no sábado é um ponto, sem a marca", () => {
+    const dados = { ...vazio, atividadesDaSemana: [corrida({ data: "2026-12-19" })] };
+    expect(marcaDia("2026-12-19", dados)).toEqual({ feito: false, extra: true });
+  });
+
+  it("corrida na quarta tem a marca", () => {
+    expect(marcaDia("2026-12-16", { ...vazio, atividadesDaSemana: [corrida()] })).toEqual({ feito: true, extra: false });
+  });
+
+  it("futebol na quinta tem a marca; corrida na quinta é ponto", () => {
+    expect(marcaDia("2026-12-17", { ...vazio, atividadesDaSemana: [futebol()] })).toEqual({ feito: true, extra: false });
+    const dados = { ...vazio, atividadesDaSemana: [corrida({ data: "2026-12-17" })] };
+    expect(marcaDia("2026-12-17", dados)).toEqual({ feito: false, extra: true });
+  });
+
+  it("treino feito num dia sem treino planejado é ponto", () => {
+    expect(marcaDia("2026-12-16", { ...vazio, diasFeitos: ["2026-12-16"] })).toEqual({ feito: false, extra: true });
+    expect(marcaDia("2026-12-20", { ...vazio, diasFeitos: ["2026-12-20"] })).toEqual({ feito: false, extra: true });
+  });
+
+  it("sábado com treino e corrida tem a marca e o ponto", () => {
+    const dados = { diasFeitos: ["2026-12-19"], atividadesDaSemana: [corrida({ data: "2026-12-19" })] };
+    expect(marcaDia("2026-12-19", dados)).toEqual({ feito: true, extra: true });
+  });
+
+  it("dia sem nada não tem marca nem ponto", () => {
+    expect(marcaDia("2026-12-15", { ...vazio, atividadesDaSemana: [corrida()] })).toEqual({ feito: false, extra: false });
   });
 });
 

@@ -1,4 +1,4 @@
-import type { FaixaRir, Lado, SugestaoCarga, TipoAtividade, TipoCarga } from "@carga/domain";
+import type { FaixaRir, Lado, Musculo, SugestaoCarga, TipoAtividade, TipoCarga } from "@carga/domain";
 
 /*
  * Formato das respostas da API. O React importa os tipos daqui: este arquivo não pode
@@ -178,4 +178,31 @@ export interface AtividadeResposta {
 export interface RespostaAtividades {
   /** Da mais recente para a mais antiga. */
   atividades: AtividadeResposta[];
+}
+
+export interface VolumeResposta {
+  diretas: number;
+  indiretas: number;
+  /** Diretas mais metade das indiretas. */
+  total: number;
+}
+
+export interface VolumeMusculoResposta {
+  musculo: Musculo;
+  nome: string;
+  /** Séries registradas na semana, abertas ou finalizadas, pela variação feita. */
+  feito: VolumeResposta;
+  /** Do ciclo atual, com a opção padrão de cada item. */
+  planejado: VolumeResposta;
+}
+
+export interface RespostaVolume {
+  /** Segunda-feira da semana. */
+  inicio: string;
+  /** Domingo da semana. */
+  fim: string;
+  /** Segunda-feira da semana de hoje: a tela não avança além dela. */
+  inicioSemanaAtual: string;
+  /** Na ordem de MUSCULOS. */
+  musculos: VolumeMusculoResposta[];
 }

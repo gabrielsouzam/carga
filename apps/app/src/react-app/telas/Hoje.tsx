@@ -11,8 +11,8 @@ import type {
 } from "../../worker/api/tipos";
 import { pedir } from "../api";
 import {
-  diaFeito,
   diaSemMusculacao,
+  marcaDia,
   resumoAtividade,
   rotuloDiaSemTreino,
   rotuloRegistrar,
@@ -26,11 +26,12 @@ import { IconeCheck, IconeDescer, IconeInfo, IconeSubir } from "./icones";
 type Props = {
   abrirTreino: (treinoId: number) => void;
   abrirAtividades: () => void;
+  abrirVolume: () => void;
   registrarAtividade: (tipo: TipoAtividade) => void;
   editarAtividade: (a: AtividadeResposta) => void;
 };
 
-export function Hoje({ abrirTreino, abrirAtividades, registrarAtividade, editarAtividade }: Props) {
+export function Hoje({ abrirTreino, abrirAtividades, abrirVolume, registrarAtividade, editarAtividade }: Props) {
   const [dados, setDados] = useState<RespostaHoje | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [escolhido, setEscolhido] = useState<number | null>(null);
@@ -132,25 +133,29 @@ export function Hoje({ abrirTreino, abrirAtividades, registrarAtividade, editarA
         {semana.map((data) => {
           const dia = diaDaSemana(data);
           const t = dados.treinos.find((x) => x.diaSemana === dia);
-          const feito = diaFeito(data, dados);
+          const { feito, extra } = marcaDia(data, dados);
           const ehHoje = data === dados.data;
           const outro = rotuloDiaSemTreino(data);
           return (
             <li
               key={data}
-              aria-label={`${DIAS[dia]}, ${t?.nome ?? outro ?? ""}${feito ? ", feito" : ""}${ehHoje ? ", hoje" : ""}`}
+              aria-label={`${DIAS[dia]}, ${t?.nome ?? outro ?? ""}${feito ? ", feito" : ""}${extra ? ", atividade extra" : ""}${ehHoje ? ", hoje" : ""}`}
               aria-current={ehHoje ? "date" : undefined}
             >
               <span className="dia">{DIAS_CURTOS[dia]}</span>
               <span className={`caixa-dia${ehHoje ? " hoje" : ""}${feito ? " feito" : ""}${t ? " musculacao" : ""}`}>
                 <span className="rotulo">{t ? rotuloCurtoTreino(t.nome) : outro}</span>
                 {feito && <IconeCheck tamanho={14} />}
+                {extra && <span className="ponto-extra" />}
               </span>
             </li>
           );
         })}
       </ol>
       <div className="faixa-acoes">
+        <button className="botao-link" onClick={abrirVolume}>
+          Volume
+        </button>
         <button className="botao-link" onClick={abrirAtividades}>
           Atividades
         </button>

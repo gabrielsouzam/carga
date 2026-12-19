@@ -1,4 +1,4 @@
-import type { Lado, TipoAtividade, TipoCarga } from "@carga/domain";
+import type { Lado, Musculo, PapelMusculo, TipoAtividade, TipoCarga } from "@carga/domain";
 
 /*
  * Linhas já buscadas no banco, no formato que as funções puras de montagem recebem.
@@ -107,4 +107,26 @@ export interface LinhaAtividade {
   esforco: number | null;
   observacao: string | null;
   criadoEm: string;
+}
+
+/** Uma série para o volume: a vaga e o exercício feito de verdade. */
+export interface LinhaSerieVolume {
+  sessaoId: number;
+  itemId: number;
+  exercicioId: number;
+  numero: number;
+  lado: Lado | null;
+}
+
+/** Um item do ciclo com a opção padrão, para o volume planejado. */
+export interface LinhaItemPlanejado {
+  itemId: number;
+  series: number;
+  exercicioId: number;
+}
+
+export interface LinhaExercicioMusculo {
+  exercicioId: number;
+  musculo: Musculo;
+  papel: PapelMusculo;
 }

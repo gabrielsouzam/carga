@@ -1166,3 +1166,102 @@ button:disabled {
   flex: none;
   color: var(--texto-apagado);
 }
+
+/* Ponto discreto na faixa da semana: atividade fora do que o dia tinha planejado. */
+.ponto-extra {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--texto-secundario);
+}
+
+.faixa-acoes {
+  gap: 4px;
+}
+
+/* Volume da semana. */
+.navegacao-semana {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px -12px 0;
+}
+
+.navegacao-semana .intervalo {
+  flex: 1;
+  margin: 0;
+  text-align: center;
+  font-size: 15px;
+  color: var(--texto-2);
+}
+
+.botao-seta {
+  width: var(--alvo-toque);
+  height: var(--alvo-toque);
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--raio);
+  background: transparent;
+  color: var(--texto);
+}
+
+.botao-seta:disabled {
+  color: var(--texto-apagado);
+  opacity: 0.4;
+}
+
+.lista-volume {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0 4px;
+}
+
+.lista-volume li {
+  padding: 14px 0;
+}
+
+.lista-volume li + li {
+  border-top: 1px solid var(--borda);
+}
+
+.linha-volume {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.linha-volume .nome {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.linha-volume .numeros {
+  font-size: 17px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.barra-volume {
+  display: flex;
+  height: 6px;
+  margin-top: 10px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--superficie-2);
+}
+
+.barra-volume .destaque {
+  background: var(--destaque);
+}
+
+.barra-volume .excedente {
+  background: var(--texto-apagado);
+}
+
+.detalhe-volume {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--texto-secundario);
+}

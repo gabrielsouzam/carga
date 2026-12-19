@@ -54,7 +54,7 @@ export function montarSeedSql(config: ConfigSeed, p: TreinoPlano[] = plano): str
     "-- Gerado por `pnpm --filter @carga/db seed:gerar` a partir de src/plano.ts. Não edite.",
     "-- Contém o e-mail do usuário: fica fora do git.",
     "--",
-    "-- Recria o plano inteiro (ciclo, treinos, itens, exercícios e opções) e faz upsert do usuário.",
+    "-- Recria o plano inteiro (ciclo, treinos, itens, exercícios com os músculos e opções) e faz upsert do usuário.",
     "-- Rodar de novo não duplica dados.",
     "--",
     "-- Guarda: a primeira instrução tenta inserir um usuário com e-mail NULL quando já existe",
@@ -75,6 +75,7 @@ export function montarSeedSql(config: ConfigSeed, p: TreinoPlano[] = plano): str
     "DELETE FROM item_treino;",
     "DELETE FROM treino;",
     "DELETE FROM ciclo;",
+    "DELETE FROM exercicio_musculo;",
     "DELETE FROM exercicio;",
     "",
     `INSERT INTO usuario (email, nome) VALUES (${email}, ${escaparTexto(config.nome)}) ON CONFLICT(email) DO UPDATE SET nome = excluded.nome;`,
@@ -84,14 +85,22 @@ export function montarSeedSql(config: ConfigSeed, p: TreinoPlano[] = plano): str
   ];
 
   const idExercicio = new Map<string, number>();
+  const musculos: string[] = [];
   exerciciosDoPlano(p).forEach((e, i) => {
     const id = i + 1;
     idExercicio.set(e.nome, id);
     linhas.push(
       `INSERT INTO exercicio (id, nome, nome_curto, tipo_carga, por_lado, incremento) VALUES (${id}, ${escaparTexto(e.nome)}, ${escaparTexto(e.nomeCurto)}, ${escaparTexto(e.tipoCarga)}, ${bool(e.porLado)}, ${e.incremento});`,
     );
+    for (const papel of ["direto", "indireto"] as const) {
+      for (const m of e.musculos[papel]) {
+        musculos.push(
+          `INSERT INTO exercicio_musculo (exercicio_id, musculo, papel) VALUES (${id}, ${escaparTexto(m)}, ${escaparTexto(papel)});`,
+        );
+      }
+    }
   });
-  linhas.push("");
+  linhas.push("", ...musculos, "");
 
   p.forEach((t, i) => {
     linhas.push(

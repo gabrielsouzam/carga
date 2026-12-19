@@ -26,9 +26,26 @@ export function linhaListaAtividade(a: AtividadeResposta): { data: string; texto
   return { data: dataCurtaSemana(a.data), texto: partes.join(" · ") };
 }
 
-/** Um dia da faixa da semana fica marcado com musculação finalizada ou atividade registrada. */
-export function diaFeito(data: string, dados: Pick<RespostaHoje, "diasFeitos" | "atividadesDaSemana">): boolean {
-  return dados.diasFeitos.includes(data) || dados.atividadesDaSemana.some((a) => a.data === data);
+export interface MarcaDia {
+  /** O que o plano previa para o dia foi feito: a marca de feito. */
+  feito: boolean;
+  /** Houve atividade fora do que estava planejado para o dia: um ponto discreto. */
+  extra: boolean;
+}
+
+/**
+ * Marca de um dia da faixa da semana. Nos dias de treino, feito é musculação finalizada; na
+ * quarta, corrida; na quinta, futebol; o domingo de descanso nunca fica feito. Qualquer outra
+ * coisa registrada no dia (musculação num dia sem treino, atividade de outro tipo) vira extra.
+ */
+export function marcaDia(data: string, dados: Pick<RespostaHoje, "diasFeitos" | "atividadesDaSemana">): MarcaDia {
+  const planejada = atividadePlanejada(diaDaSemana(data));
+  const musculacao = dados.diasFeitos.includes(data);
+  const atividades = dados.atividadesDaSemana.filter((a) => a.data === data);
+  if (planejada === null) return { feito: musculacao, extra: atividades.length > 0 };
+  const noPlano = atividades.some((a) => a.tipo === planejada);
+  const fora = musculacao || atividades.some((a) => a.tipo !== planejada);
+  return { feito: noPlano, extra: fora };
 }
 
 /** Rótulo de um dia sem musculação na faixa: "Corrida", "Futebol", "Folga". */

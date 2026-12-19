@@ -7,7 +7,7 @@ import { type AtividadePlanejada, diaDaSemana, somarDias, type TipoCarga } from 
 
 export const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"] as const;
 export const DIAS_CURTOS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"] as const;
-const MESES = [
+export const MESES = [
   "janeiro",
   "fevereiro",
   "março",
