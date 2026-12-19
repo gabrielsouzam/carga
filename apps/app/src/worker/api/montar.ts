@@ -48,6 +48,8 @@ export function montarHoje(p: {
   atividadesDaSemana: LinhaAtividade[];
   /** montarDeloadHoje. */
   deload: DeloadHoje;
+  /** lembreteMedidas. */
+  lembreteMedidas: string | null;
 }): RespostaHoje {
   const semana = semanaDoCiclo(p.ciclo.dataInicio, p.hoje);
   const dia = diaDaSemana(p.hoje);
@@ -76,6 +78,7 @@ export function montarHoje(p: {
     feitosNaSemana: feitosNaSemana(p.finalizadasNaSemana),
     atividadesDaSemana: p.atividadesDaSemana.map(montarAtividade),
     deload: p.deload,
+    lembreteMedidas: p.lembreteMedidas,
   };
 }
 

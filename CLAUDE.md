@@ -73,7 +73,7 @@ A carga que representa uma sessão no histórico é a menor carga entre as séri
 
 No histórico, `subiu` é `houveProgressao` da sessão contra a sessão finalizada anterior do mesmo exercício, ou seja, da mesma variação: o hack só compara com o hack. Na assistida, subir é diminuir a assistência. A sessão aberta aparece no topo, marcada como em andamento, sem `subiu`, e nunca serve de anterior.
 
-Atividades: corrida e futebol (`atividades.ts`) são registradas depois, com tipo, data editável, duração em minutos (inteiro de 1 a 600), distância (só na corrida e opcional, maior que 0 e até 100 km), esforço percebido (inteiro de 0 a 10, opcional) e observação. A data não pode estar no futuro em relação a hoje no fuso do usuário (`validarAtividade` recebe "hoje"). O ritmo é `ritmoSegPorKm`, em segundos por km, e só existe com distância. O dia planejado vem de `atividadePlanejada`: quarta é corrida, quinta é futebol, domingo é descanso e os outros dias são de musculação (`null`). Atividades não têm séries e não entram em progressão, sugestão, "última sessão", histórico de exercício nem `diasFeitos`.
+Atividades: corrida e futebol (`atividades.ts`) são registradas depois, com tipo, data editável, duração em minutos (inteiro de 1 a 600), distância (só na corrida e opcional, maior que 0 e até 100 km), esforço percebido (inteiro de 0 a 10, opcional) e observação. A data não pode estar no futuro em relação a hoje no fuso do usuário (`validarAtividade` recebe "hoje"). O ritmo é `ritmoSegPorKm`, em segundos por km, e só existe com distância. O dia planejado vem de `atividadePlanejada`: quarta é corrida, quinta é futebol, domingo é descanso e os outros dias são de musculação (`null`). Atividades não têm séries e não entram em progressão, sugestão, "última sessão", histórico de exercício nem `feitosNaSemana`.
 
 Volume semanal por músculo (`volume.ts`, `musculos.ts`): cada exercício tem músculos diretos e indiretos (`exercicio_musculo`, a partir de `plano.ts`), e as variações de um item têm o mesmo mapeamento. `volumePorMusculo` devolve, para cada músculo de `MUSCULOS` e nessa ordem, as séries diretas, as indiretas e o total, em que a direta vale 1 e a indireta 0,5. Ela conta vagas (sessão, item e número): nos exercícios por lado, esquerda e direita da mesma série contam 1, e um lado só também conta 1. Corrigir a mesma vaga não duplica. O feito usa o exercício registrado (a variação), de todas as sessões da semana, abertas ou finalizadas. O planejado usa a mesma função com `vagasPlanejadas`, a partir dos itens do ciclo atual com as séries do item (sem dobrar os por lado) e a opção padrão. O volume não interfere em progressão, sugestão nem "última sessão", e a tela não tem metas próprias nem avisos de "abaixo do planejado".
 
@@ -89,6 +89,14 @@ Deload (`deload.ts`): "a cada 6 a 8 semanas, ou se as cargas caírem por 2 seman
 - Sessões de deload não contam como "última sessão" (sugestão, pré-preenchimento e "Última:"), escolhida em `escolherUltimasSessoes`. Motivo: com metade das séries, uma sessão de deload nunca completa a meta normal e travaria a sugestão na semana seguinte; a sugestão olha a última sessão fora do deload. Se o exercício só foi feito em deload, essa sessão pré-preenche, mas não gera sugestão.
 - Durante a semana de deload não aparece sugestão de carga.
 - No histórico, sessão de deload nunca serve de anterior, não tem `subiu` nem `cargaAnterior` e leva o selo "Deload".
+
+Dobras e circunferências (`medidas.ts`): "refaça as dobras e as circunferências a cada 4 a 6 semanas, com o mesmo avaliador e no mesmo horário". As medidas são feitas por um avaliador e lançadas depois. O app guarda os valores e mostra a evolução, sem calcular percentual de gordura.
+
+- Catálogo fixo `PONTOS`, nesta ordem, que também é a da tela. As dobras, em mm, são `peitoral`, `axilar_media`, `triceps`, `subescapular`, `abdominal`, `suprailiaca`, `coxa`, `biceps` e `panturrilha`. As circunferências, em cm, são `torax`, `cintura`, `abdomen`, `quadril`, `braco_d`, `braco_e`, `coxa_d`, `coxa_e`, `panturrilha_d` e `panturrilha_e`. `CATALOGO_PONTOS` dá o nome, o tipo (`dobra` ou `circunferencia`) e a unidade.
+- `validarAvaliacao` recebe "hoje". A data deve ser válida e não futura. Dobra vai de 1 a 80 mm, circunferência de 10 a 200 cm e peso de 30 a 250 kg, todos com no máximo uma casa decimal. Todo ponto deve ser do catálogo, sem repetir, e a avaliação precisa de pelo menos uma medida ou do peso.
+- A comparação é sempre com a avaliação anterior por data (`anteriorPorData`), não pela ordem de criação. A soma das dobras (`compararAvaliacoes`) usa só as dobras medidas nas duas: o avaliador pode medir 3 pontos numa vez e 7 na outra, e somar tudo daria uma queda ou subida falsa. Ela devolve a soma atual, a anterior e quantos pontos entraram, ou `null` sem ponto em comum. As diferenças são atual menos anterior, por ponto medido nas duas, e do peso quando as duas o têm.
+- Lembrete (`lembreteMedidas`): com pelo menos uma avaliação, a partir de 6 semanas (42 dias) desde a última aparece "Hora de refazer as medidas". Sem nenhuma avaliação, não há lembrete.
+- Nada disso interfere em progressão, sugestão, volume ou deload.
 
 O usuário pode finalizar um treino com séries faltando. Nesse caso a tela avisa antes, e a sessão incompleta não gera sugestão de aumento. As séries planejadas de um item contam os dois lados nos exercícios por lado (`seriesPlanejadas`, `seriesQueFaltam`).
 
@@ -108,13 +116,19 @@ Datas são texto `YYYY-MM-DD` no fuso do usuário (America/Fortaleza). Os instan
 
 A tabela `deload` (`id`, `usuario_id`, `semana_inicio` texto `YYYY-MM-DD` sempre segunda-feira, `criado_em`) guarda as semanas de deload, com índice único `deload_usuario_semana_unq` em (`usuario_id`, `semana_inicio`). Só referencia `usuario`; a regra da segunda-feira e das semanas permitidas fica no domain. O seed não mexe nela.
 
+As tabelas `avaliacao` e `medida` guardam as dobras e as circunferências. `avaliacao` tem `id`, `usuario_id`, `data` (texto `YYYY-MM-DD`, data local), `peso_kg` e `observacao` (os dois nulos) e `criado_em`, com índice único `avaliacao_usuario_data_unq` em (`usuario_id`, `data`): uma avaliação por dia. `medida` tem `avaliacao_id`, `ponto` (enum `CODIGOS_PONTO`, igual a `PONTOS` do domain, conferido por um teste) e `valor`, com chave primária (`avaliacao_id`, `ponto`). O tipo e a unidade de cada ponto vêm do catálogo do domain, não do banco.
+
+- Consultas de medida sempre passam pela avaliação do usuário (join ou subconsulta com `avaliacao.usuario_id`).
+- Criar, substituir e apagar são um `db.batch` cada, atômico. Na criação, as medidas acham o id novo pela subconsulta de usuário e data, escrita à mão e qualificada. Apagar a avaliação apaga as medidas no mesmo batch.
+- O seed não mexe nelas.
+
 Num `select`, o Drizzle escreve as colunas sem o nome da tabela (`"id"`, não `"treino"."id"`). Numa subconsulta correlacionada isso aponta para a tabela de dentro, então nela os nomes vão escritos à mão e qualificados (veja `repositorio.ts`).
 
-Garantias por índice único: no máximo uma sessão aberta por usuário (`sessao_aberta_unq`), uma série por sessão, item, número e lado, inclusive com lado nulo (`serie_unq`), no máximo uma opção padrão por item (`opcao_item_padrao_unq`) e uma marca de deload por usuário e semana (`deload_usuario_semana_unq`).
+Garantias por índice único: no máximo uma sessão aberta por usuário (`sessao_aberta_unq`), uma série por sessão, item, número e lado, inclusive com lado nulo (`serie_unq`), no máximo uma opção padrão por item (`opcao_item_padrao_unq`), uma marca de deload por usuário e semana (`deload_usuario_semana_unq`) e uma avaliação por usuário e data (`avaliacao_usuario_data_unq`).
 
 Em índice de expressão no schema, evite vírgula: o drizzle-kit 0.31 corta a expressão nela e gera SQL inválido. Por isso `serie_unq` usa `case when` em vez de `coalesce`.
 
-Toda consulta de sessão, série, atividade e deload filtra por `usuario_id`.
+Toda consulta de sessão, série, atividade, deload e avaliação filtra por `usuario_id`.
 
 Fluxo de migração: altere o schema, rode `pnpm --filter @carga/db generate --name <descricao>` e depois `db:migrate:local`. O Wrangler lê as migrações de `packages/db/migrations` pelo `migrations_dir` do `wrangler.json`.
 
@@ -122,7 +136,7 @@ Fluxo de migração: altere o schema, rode `pnpm --filter @carga/db generate --n
 
 Rotas em `apps/app/src/worker/index.ts`, todas encadeadas em `criarApp()` depois do `.use(autenticar())`. `criarApp({ auth, repositorio, agora })` recebe dependências para os testes (`rotas.test.ts`, com repositório falso). O `default` é `criarApp()`.
 
-- `GET /api/hoje`: data local, semana do ciclo, adaptação, treino do dia (`null` na quarta, quinta e domingo), os 4 treinos com a última data, a sessão aberta (com `data`), `finalizadasHoje`, `feitosNaSemana` (`{ data, treinoId }` das sessões finalizadas, um por data e treino, só musculação) e `atividadesDaSemana`, todos da semana de segunda a domingo, e `deload` (`semanaAtual`, `proximaSemana`, `seriesNaSemana` e `aviso` `{ tipo, texto }` ou `null`, montado em `api/deloads.ts`). A faixa da semana usa `treinos`, `feitosNaSemana` e as atividades para a marca de feito e o ponto de extra (`marcaDia`).
+- `GET /api/hoje`: data local, semana do ciclo, adaptação, treino do dia (`null` na quarta, quinta e domingo), os 4 treinos com a última data, a sessão aberta (com `data`), `finalizadasHoje`, `feitosNaSemana` (`{ data, treinoId }` das sessões finalizadas, um por data e treino, só musculação) e `atividadesDaSemana`, todos da semana de segunda a domingo, e `deload` (`semanaAtual`, `proximaSemana`, `seriesNaSemana` e `aviso` `{ tipo, texto }` ou `null`, montado em `api/deloads.ts`) e `lembreteMedidas` (texto ou `null`). A faixa da semana usa `treinos`, `feitosNaSemana` e as atividades para a marca de feito e o ponto de extra (`marcaDia`).
 - `GET /api/treinos/:id`: `deload` (a semana de hoje é de deload), itens em ordem com a meta (RIR alvo de hoje; séries reduzidas no deload), as opções com `nomeCurto`, a última sessão, `cargaDaSessao` e `sugerirCarga` (avaliada com a meta do item da última sessão, buscado com `itensPorId` quando é de outro treino ou ciclo; `null` na semana de deload), a sessão aberta se for deste treino (com `faltam` e `observacao`) e `finalizadaHoje` (`{ id, observacao }` da última sessão finalizada deste treino com a data de hoje, para o modo só leitura).
 - `POST /api/sessoes` `{ treinoId }`: 201 com a sessão nova; 200 se já houver uma aberta deste treino com a data de hoje; 409 `{ erro, sessaoAberta: { id, treinoId, treinoNome, data } }` se houver uma aberta de outro treino ou de outro dia (mesmo do mesmo treino). Nada é finalizado nem apagado automaticamente. Erro do `sessao_aberta_unq` também vira 409.
 - `PUT /api/sessoes/:id/series`: grava ou corrige uma série com upsert pela chave do `serie_unq`. 400 com mensagem em português para entrada inválida; 409 se o item já tem séries de outra variação nesta sessão (uma sessão não mistura variações no mesmo item; corrigir a própria vaga trocando a variação é permitido).
@@ -137,6 +151,10 @@ Rotas em `apps/app/src/worker/index.ts`, todas encadeadas em `criarApp()` depois
 - `DELETE /api/atividades/:id`: 204. A tela confirma antes.
 - `POST /api/deloads` `{ semanaInicio }`: 201 `{ semanaInicio }`; 400 para data inválida, que não é segunda, semana passada ou além da próxima; 409 se a semana já está marcada (também pelo erro do índice único). `DELETE /api/deloads/:semanaInicio`: 204; 400 pela mesma validação; 404 se não está marcada. Não dependem do ciclo. Validação e montagem em `api/deloads.ts`.
 - Atividade de outro usuário responde 404. Leitura, validação e montagem ficam em `api/atividades.ts`.
+- `GET /api/avaliacoes`: `{ avaliacoes }` do usuário, da mais recente para a mais antiga por data. Cada uma tem `id`, `data`, `pesoKg`, `observacao`, as `medidas` na ordem do catálogo (com `nome`, `tipo`, `unidade` e `valor`), `somaDobras` (`{ soma, pontos }` de todas as dobras dela) e `comparacao` com a anterior por data (`somaDobras` só com as dobras em comum ou `null`, `diferencas` por ponto e `diferencaPeso`). Sem anterior, `comparacao` é `null`. Não depende do ciclo.
+- `POST /api/avaliacoes` `{ data, pesoKg?, observacao?, medidas: [{ ponto, valor }] }`: 201 com a avaliação já comparada. 400 com mensagem em português; 409 se a data já tem avaliação (pelo erro do índice único). A observação segue a regra da sessão.
+- `PUT /api/avaliacoes/:id`: substitui data, peso, observação e todas as medidas (campo que não vem é apagado). Mesmos 400 e 409; 404 para avaliação de outro usuário ou inexistente.
+- `DELETE /api/avaliacoes/:id`: 204, ou 404. Leitura, validação e montagem ficam em `api/avaliacoes.ts`.
 
 Regras das rotas:
 
@@ -144,7 +162,7 @@ Regras das rotas:
 - Sessão de outro usuário responde 404, não 403: o repositório filtra por `usuario_id` e ela simplesmente não existe.
 - A "última sessão" de um exercício é a última finalizada do usuário com séries daquele `exercicio_id`, em qualquer treino e ciclo, fora de semana de deload, ordenada por data, `criado_em` e id (`escolherUltimasSessoes`).
 - As consultas ficam em `src/worker/repositorio.ts`. A montagem das respostas e a validação ficam em funções puras em `src/worker/api/`, testadas sem D1. Os tipos das respostas ficam em `src/worker/api/tipos.ts`, que não pode depender de `Env`.
-- As telas Treino, Registro e Histórico ficam em `src/react-app/telas/`. O Registro e o Histórico vivem dentro da tela Treino, que guarda a resposta do `GET /api/treinos/:id`, a variação escolhida por item, os rascunhos e a observação em edição; o `App.tsx` alterna Hoje, Treino, Atividades (a lista dos últimos 30 dias), Volume (o volume da semana por músculo, com setas para as semanas anteriores) e o formulário de atividade (`FormAtividade`), que volta para a tela de onde foi aberto. Voltar do Histórico reabre o Registro do mesmo item sem perder nada. Os cálculos da tela (série ativa, pré-preenchimento, herança, textos, progresso, observação e filtro do histórico, o dia planejado, a marca da faixa, os resumos e o formulário das atividades, o intervalo, os textos, a barra e a navegação do volume, e a linha de deload da tela Hoje, o rótulo "Deload" e a anotação do volume) ficam em funções puras com teste: `estado-treino.ts`, `estado-registro.ts`, `estado-historico.ts`, `estado-atividade.ts`, `estado-volume.ts` e `estado-deload.ts`. Uma série só aparece confirmada depois que o servidor aceita o `PUT`.
+- As telas Treino, Registro e Histórico ficam em `src/react-app/telas/`. O Registro e o Histórico vivem dentro da tela Treino, que guarda a resposta do `GET /api/treinos/:id`, a variação escolhida por item, os rascunhos e a observação em edição; o `App.tsx` alterna Hoje, Treino, Atividades (a lista dos últimos 30 dias), Volume (o volume da semana por músculo, com setas para as semanas anteriores), Medidas (a última avaliação com a soma das dobras e as diferenças, mais a lista por data), o formulário de avaliação (`FormAvaliacao`, que volta para Medidas) e o formulário de atividade (`FormAtividade`), que volta para a tela de onde foi aberto. Voltar do Histórico reabre o Registro do mesmo item sem perder nada. Os cálculos da tela (série ativa, pré-preenchimento, herança, textos, progresso, observação e filtro do histórico, o dia planejado, a marca da faixa, os resumos e o formulário das atividades, o intervalo, os textos, a barra e a navegação do volume, e a linha de deload da tela Hoje, o rótulo "Deload" e a anotação do volume, e os textos, as diferenças e o formulário das medidas) ficam em funções puras com teste: `estado-treino.ts`, `estado-registro.ts`, `estado-historico.ts`, `estado-atividade.ts`, `estado-volume.ts`, `estado-deload.ts` e `estado-medidas.ts`. Uma série só aparece confirmada depois que o servidor aceita o `PUT`.
 - O frontend chama a API com `fetch` (`src/react-app/api.ts`) e os tipos de `api/tipos.ts`, não com `hono/client`. Importar o `AppType` no `tsconfig.app` arrastaria os tipos do runtime do Worker, que brigam com a lib DOM. O `AppType` continua exportado.
 
 ## Autenticação
@@ -172,13 +190,15 @@ MVP, nesta ordem:
 
 Os itens 1 a 6 estão feitos: o MVP está completo.
 
-Versão 2: registro de corrida e futebol (lançado depois, com data editável; feito), volume semanal por músculo (série direta vale 1, indireta 0,5; feito), avisos de deload (a cada 6 a 8 semanas ou carga caindo 2 semanas seguidas, com a semana de deload marcada pelo usuário; feito), dobras e circunferências, gráficos.
+Versão 2: registro de corrida e futebol (lançado depois, com data editável; feito), volume semanal por músculo (série direta vale 1, indireta 0,5; feito), avisos de deload (a cada 6 a 8 semanas ou carga caindo 2 semanas seguidas, com a semana de deload marcada pelo usuário; feito), dobras e circunferências (lançadas depois, com a soma das dobras só pelos pontos em comum; feito), gráficos.
 
 Fora do escopo: cronômetro de descanso, modo offline, cadastro de usuários pela interface, integração com Strava, nutrição, editor de planos.
 
 ## Interface
 
 Siga o protótipo. Tema escuro, uma cor de destaque só, números com algarismos tabulares, áreas de toque de no mínimo 48 px e ações principais na metade de baixo da tela. Os tokens de cor estão em `apps/app/src/react-app/index.css`. Evite grade de cards, gradientes, sombras decorativas e frases motivacionais.
+
+A tela Medidas é aberta pelo link ao lado de Volume e Atividades, na tela Hoje. No topo fica a última avaliação, com "Soma de 7 dobras: 84 mm, −6 mm", e o peso e cada medida com a diferença para a anterior. Abaixo, a lista por data, em que tocar abre o formulário para editar. As diferenças são texto neutro com sinal (−, +, e zero sem sinal), sem verde nem vermelho. No formulário, a data é hoje por padrão, os campos ficam vazios e usam teclado decimal com vírgula, e apagar pede confirmação na própria tela. O lembrete aparece na tela Hoje numa linha discreta (como a do deload), que leva para Medidas.
 
 ## Pendências conhecidas
 

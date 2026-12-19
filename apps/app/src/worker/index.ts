@@ -1,6 +1,7 @@
-import { dataLocal, emSemanaDeload, inicioContagem, inicioJanelaQueda, segundaDaSemana, somarDias } from "@carga/domain";
+import { dataLocal, emSemanaDeload, lembreteMedidas, inicioContagem, inicioJanelaQueda, segundaDaSemana, somarDias } from "@carga/domain";
 import { Hono } from "hono";
 import { lerAtividadeNova, lerIntervalo, lerPatchAtividade, mesclarPatch, montarAtividade } from "./api/atividades";
+import { ERRO_DATA_USADA, ehConflitoAvaliacao, lerAvaliacao, montarAvaliacoes } from "./api/avaliacoes";
 import { ehConflitoDeload, fimSemanasCompletas, lerSemanaDeload, montarDeloadHoje } from "./api/deloads";
 import { lerExercicios, montarHistorico } from "./api/historico";
 import { montarHoje, montarTreino } from "./api/montar";
@@ -10,8 +11,10 @@ import { decidirAbertura, ehConflitoSessaoAberta, faltamNaSessao } from "./api/s
 import type { LinhaSessaoAberta } from "./api/linhas";
 import type {
   AtividadeResposta,
+  AvaliacaoResposta,
   ConflitoSessao,
   RespostaAtividades,
+  RespostaAvaliacoes,
   RespostaDeload,
   RespostaFinalizar,
   RespostaHistorico,
@@ -47,6 +50,11 @@ function conflito(s: LinhaSessaoAberta): ConflitoSessao {
   };
 }
 
+/** A avaliação gravada, já comparada com a anterior por data (a data é única por usuário). */
+function avaliacaoComparada(linhas: Parameters<typeof montarAvaliacoes>[0], data: string): AvaliacaoResposta {
+  return montarAvaliacoes(linhas).find((a) => a.data === data)!;
+}
+
 export function criarApp({ auth, repositorio = criarRepositorio, agora = () => new Date() }: Dependencias = {}) {
   const hoje = () => dataLocal(agora());
 
@@ -65,15 +73,23 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         if (!ciclo) return c.json({ erro: SEM_CICLO }, 409);
         const segunda = segundaDaSemana(data);
         const domingo = somarDias(segunda, 6);
-        const [treinos, sessaoAberta, finalizadasNaSemana, atividadesDaSemana, listaDeloads, seriesDaSemana] =
-          await Promise.all([
-            repo.treinosDoCiclo(u, ciclo.id),
-            repo.sessaoAberta(u),
-            repo.finalizadasEntre(u, segunda, domingo),
-            repo.atividadesEntre(u, segunda, domingo),
-            repo.deloads(u),
-            repo.seriesEntre(u, segunda, domingo),
-          ]);
+        const [
+          treinos,
+          sessaoAberta,
+          finalizadasNaSemana,
+          atividadesDaSemana,
+          listaDeloads,
+          seriesDaSemana,
+          ultimaAvaliacao,
+        ] = await Promise.all([
+          repo.treinosDoCiclo(u, ciclo.id),
+          repo.sessaoAberta(u),
+          repo.finalizadasEntre(u, segunda, domingo),
+          repo.atividadesEntre(u, segunda, domingo),
+          repo.deloads(u),
+          repo.seriesEntre(u, segunda, domingo),
+          repo.ultimaDataAvaliacao(u),
+        ]);
         // Os avisos de deload olham só semanas completas: até o domingo passado.
         const deloads = new Set(listaDeloads);
         const fim = fimSemanasCompletas(data);
@@ -91,7 +107,16 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
           seriesNaSemana: seriesDaSemana.length > 0,
         });
         return c.json(
-          montarHoje({ hoje: data, ciclo, treinos, sessaoAberta, finalizadasNaSemana, atividadesDaSemana, deload }),
+          montarHoje({
+            hoje: data,
+            ciclo,
+            treinos,
+            sessaoAberta,
+            finalizadasNaSemana,
+            atividadesDaSemana,
+            deload,
+            lembreteMedidas: lembreteMedidas(ultimaAvaliacao, data),
+          }),
           200,
         );
       })
@@ -287,6 +312,55 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         const id = lerId(c.req.param("id"));
         if (id === null || !(await repositorio(c.env.DB).apagarAtividade(u, id))) {
           return c.json({ erro: "Atividade não encontrada." }, 404);
+        }
+        return c.body(null, 204);
+      })
+
+      // Dobras e circunferências: uma avaliação por dia, comparada com a anterior por data.
+      .get("/avaliacoes", async (c) => {
+        const u = c.get("usuarioId");
+        const linhas = await repositorio(c.env.DB).avaliacoes(u);
+        return c.json({ avaliacoes: montarAvaliacoes(linhas) } satisfies RespostaAvaliacoes, 200);
+      })
+
+      .post("/avaliacoes", async (c) => {
+        const u = c.get("usuarioId");
+        const lida = lerAvaliacao(await c.req.json<unknown>().catch(() => null), hoje());
+        if (!lida.ok) return c.json({ erro: lida.erro }, 400);
+        const repo = repositorio(c.env.DB);
+        try {
+          await repo.criarAvaliacao(u, lida.avaliacao);
+        } catch (e) {
+          if (ehConflitoAvaliacao(e)) return c.json({ erro: ERRO_DATA_USADA }, 409);
+          throw e;
+        }
+        return c.json(avaliacaoComparada(await repo.avaliacoes(u), lida.avaliacao.data), 201);
+      })
+
+      .put("/avaliacoes/:id", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const id = lerId(c.req.param("id"));
+        const atual = id === null ? null : await repo.avaliacao(u, id);
+        if (!atual) return c.json({ erro: "Avaliação não encontrada." }, 404);
+        const lida = lerAvaliacao(await c.req.json<unknown>().catch(() => null), hoje());
+        if (!lida.ok) return c.json({ erro: lida.erro }, 400);
+        try {
+          if (!(await repo.substituirAvaliacao(u, atual.id, lida.avaliacao))) {
+            return c.json({ erro: "Avaliação não encontrada." }, 404);
+          }
+        } catch (e) {
+          if (ehConflitoAvaliacao(e)) return c.json({ erro: ERRO_DATA_USADA }, 409);
+          throw e;
+        }
+        return c.json(avaliacaoComparada(await repo.avaliacoes(u), lida.avaliacao.data), 200);
+      })
+
+      .delete("/avaliacoes/:id", async (c) => {
+        const u = c.get("usuarioId");
+        const id = lerId(c.req.param("id"));
+        if (id === null || !(await repositorio(c.env.DB).apagarAvaliacao(u, id))) {
+          return c.json({ erro: "Avaliação não encontrada." }, 404);
         }
         return c.body(null, 204);
       })

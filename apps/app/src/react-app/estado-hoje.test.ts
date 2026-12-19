@@ -13,6 +13,7 @@ const base: RespostaHoje = {
   feitosNaSemana: [],
   atividadesDaSemana: [],
   deload: { semanaAtual: false, proximaSemana: false, seriesNaSemana: false, aviso: null },
+  lembreteMedidas: null,
 };
 const aberta = (treinoId: number, data = "2026-12-15") => ({ id: 5, treinoId, treinoNome: "x", data, series: 1 });
 

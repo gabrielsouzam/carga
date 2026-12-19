@@ -1,9 +1,12 @@
-import { atividade, ciclo, deload, exercicio, exercicioMusculo, itemTreino, opcaoItem, serie, sessao, treino } from "@carga/db";
+import { atividade, avaliacao, ciclo, deload, exercicio, exercicioMusculo, itemTreino, medida, opcaoItem, serie, sessao, treino } from "@carga/db";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import type { SerieParaQueda } from "@carga/domain";
 import type { CamposAtividade } from "./api/atividades";
+import type { CamposAvaliacao } from "./api/avaliacoes";
 import type {
   LinhaAtividade,
+  LinhaAvaliacao,
   LinhaCandidata,
   LinhaCiclo,
   LinhaExercicioMusculo,
@@ -85,7 +88,32 @@ export interface Repositorio {
   apagarDeload(usuarioId: number, semanaInicio: string): Promise<boolean>;
   /** Séries das sessões finalizadas do usuário com data no intervalo, para o aviso por queda. */
   seriesFinalizadasEntre(usuarioId: number, de: string, ate: string): Promise<SerieParaQueda[]>;
+  /** Avaliações do usuário com as medidas, em qualquer ordem. */
+  avaliacoes(usuarioId: number): Promise<LinhaAvaliacao[]>;
+  /** null se a avaliação não for do usuário. */
+  avaliacao(usuarioId: number, avaliacaoId: number): Promise<LinhaAvaliacao | null>;
+  /** Avaliação e medidas num batch só. Lança o erro de avaliacao_usuario_data_unq se a data já tem avaliação. */
+  criarAvaliacao(usuarioId: number, dados: CamposAvaliacao): Promise<LinhaAvaliacao>;
+  /**
+   * Substitui data, peso, observação e todas as medidas, num batch só. null se a avaliação não
+   * for do usuário. Lança o erro de avaliacao_usuario_data_unq se a data nova já tem avaliação.
+   */
+  substituirAvaliacao(usuarioId: number, avaliacaoId: number, dados: CamposAvaliacao): Promise<LinhaAvaliacao | null>;
+  /** Apaga as medidas e a avaliação no mesmo batch. false se a avaliação não for do usuário. */
+  apagarAvaliacao(usuarioId: number, avaliacaoId: number): Promise<boolean>;
+  /** Data local da avaliação mais recente do usuário, para o lembrete. */
+  ultimaDataAvaliacao(usuarioId: number): Promise<string | null>;
 }
+
+const colunasAvaliacao = {
+  id: avaliacao.id,
+  data: avaliacao.data,
+  pesoKg: avaliacao.pesoKg,
+  observacao: avaliacao.observacao,
+  criadoEm: avaliacao.criadoEm,
+};
+
+type Lote = [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]];
 
 const colunasSerie = {
   id: serie.id,
@@ -502,6 +530,95 @@ export function criarRepositorio(d1: D1Database): Repositorio {
             lte(sessao.data, ate),
           ),
         );
+    },
+
+    async avaliacoes(usuarioId) {
+      const [linhas, medidas] = await Promise.all([
+        db.select(colunasAvaliacao).from(avaliacao).where(eq(avaliacao.usuarioId, usuarioId)),
+        db
+          .select({ avaliacaoId: medida.avaliacaoId, ponto: medida.ponto, valor: medida.valor })
+          .from(medida)
+          .innerJoin(avaliacao, eq(avaliacao.id, medida.avaliacaoId))
+          .where(eq(avaliacao.usuarioId, usuarioId)),
+      ]);
+      return linhas.map((l) => ({
+        ...l,
+        medidas: medidas.filter((m) => m.avaliacaoId === l.id).map(({ ponto, valor }) => ({ ponto, valor })),
+      }));
+    },
+
+    async avaliacao(usuarioId, avaliacaoId) {
+      const [linhas, medidas] = await Promise.all([
+        db
+          .select(colunasAvaliacao)
+          .from(avaliacao)
+          .where(and(eq(avaliacao.id, avaliacaoId), eq(avaliacao.usuarioId, usuarioId))),
+        db
+          .select({ ponto: medida.ponto, valor: medida.valor })
+          .from(medida)
+          .innerJoin(avaliacao, eq(avaliacao.id, medida.avaliacaoId))
+          .where(and(eq(medida.avaliacaoId, avaliacaoId), eq(avaliacao.usuarioId, usuarioId))),
+      ]);
+      const linha = linhas[0];
+      return linha ? { ...linha, medidas } : null;
+    },
+
+    async criarAvaliacao(usuarioId, dados) {
+      // O id ainda não existe: as medidas o acham pela data, única por usuário. Tudo num batch
+      // só, para não sobrar avaliação sem medidas se algo falhar no meio.
+      const idPelaData = sql`(select "avaliacao"."id" from "avaliacao" where "avaliacao"."usuario_id" = ${usuarioId} and "avaliacao"."data" = ${dados.data})`;
+      const lote: Lote = [
+        db
+          .insert(avaliacao)
+          .values({ usuarioId, data: dados.data, pesoKg: dados.pesoKg, observacao: dados.observacao })
+          .returning({ id: avaliacao.id }),
+      ];
+      if (dados.medidas.length > 0) {
+        lote.push(db.insert(medida).values(dados.medidas.map((m) => ({ avaliacaoId: idPelaData, ...m }))));
+      }
+      const [[criada]] = (await db.batch(lote)) as [{ id: number }[]];
+      return (await this.avaliacao(usuarioId, criada!.id))!;
+    },
+
+    async substituirAvaliacao(usuarioId, avaliacaoId, dados) {
+      const doUsuario = and(eq(avaliacao.id, avaliacaoId), eq(avaliacao.usuarioId, usuarioId));
+      const [existe] = await db.select({ id: avaliacao.id }).from(avaliacao).where(doUsuario);
+      if (!existe) return null;
+      const idDoUsuario = sql`(select "avaliacao"."id" from "avaliacao" where "avaliacao"."id" = ${avaliacaoId} and "avaliacao"."usuario_id" = ${usuarioId})`;
+      const lote: Lote = [
+        db
+          .update(avaliacao)
+          .set({ data: dados.data, pesoKg: dados.pesoKg, observacao: dados.observacao })
+          .where(doUsuario),
+        db.delete(medida).where(eq(medida.avaliacaoId, idDoUsuario)),
+      ];
+      if (dados.medidas.length > 0) {
+        lote.push(db.insert(medida).values(dados.medidas.map((m) => ({ avaliacaoId: idDoUsuario, ...m }))));
+      }
+      await db.batch(lote);
+      return this.avaliacao(usuarioId, avaliacaoId);
+    },
+
+    async apagarAvaliacao(usuarioId, avaliacaoId) {
+      const idDoUsuario = sql`(select "avaliacao"."id" from "avaliacao" where "avaliacao"."id" = ${avaliacaoId} and "avaliacao"."usuario_id" = ${usuarioId})`;
+      const [, apagadas] = await db.batch([
+        db.delete(medida).where(eq(medida.avaliacaoId, idDoUsuario)),
+        db
+          .delete(avaliacao)
+          .where(and(eq(avaliacao.id, avaliacaoId), eq(avaliacao.usuarioId, usuarioId)))
+          .returning({ id: avaliacao.id }),
+      ]);
+      return apagadas.length > 0;
+    },
+
+    async ultimaDataAvaliacao(usuarioId) {
+      const [ultima] = await db
+        .select({ data: avaliacao.data })
+        .from(avaliacao)
+        .where(eq(avaliacao.usuarioId, usuarioId))
+        .orderBy(desc(avaliacao.data))
+        .limit(1);
+      return ultima?.data ?? null;
     },
   };
 }

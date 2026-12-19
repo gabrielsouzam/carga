@@ -1,4 +1,4 @@
-import type { Lado, Musculo, PapelMusculo, TipoAtividade, TipoCarga } from "@carga/domain";
+import type { Lado, Musculo, PapelMusculo, TipoAtividade, TipoCarga, ValorMedida } from "@carga/domain";
 
 /*
  * Linhas já buscadas no banco, no formato que as funções puras de montagem recebem.
@@ -129,4 +129,14 @@ export interface LinhaExercicioMusculo {
   exercicioId: number;
   musculo: Musculo;
   papel: PapelMusculo;
+}
+
+/** Uma avaliação de dobras e circunferências com as medidas dela. */
+export interface LinhaAvaliacao {
+  id: number;
+  data: string;
+  pesoKg: number | null;
+  observacao: string | null;
+  criadoEm: string;
+  medidas: ValorMedida[];
 }

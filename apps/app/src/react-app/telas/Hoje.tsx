@@ -28,11 +28,19 @@ type Props = {
   abrirTreino: (treinoId: number) => void;
   abrirAtividades: () => void;
   abrirVolume: () => void;
+  abrirMedidas: () => void;
   registrarAtividade: (tipo: TipoAtividade) => void;
   editarAtividade: (a: AtividadeResposta) => void;
 };
 
-export function Hoje({ abrirTreino, abrirAtividades, abrirVolume, registrarAtividade, editarAtividade }: Props) {
+export function Hoje({
+  abrirTreino,
+  abrirAtividades,
+  abrirVolume,
+  abrirMedidas,
+  registrarAtividade,
+  editarAtividade,
+}: Props) {
   const [dados, setDados] = useState<RespostaHoje | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [escolhido, setEscolhido] = useState<number | null>(null);
@@ -173,6 +181,9 @@ export function Hoje({ abrirTreino, abrirAtividades, abrirVolume, registrarAtivi
         <button className="botao-link" onClick={abrirAtividades}>
           Atividades
         </button>
+        <button className="botao-link" onClick={abrirMedidas}>
+          Medidas
+        </button>
       </div>
 
       {deload && (
@@ -184,6 +195,17 @@ export function Hoje({ abrirTreino, abrirAtividades, abrirVolume, registrarAtivi
                 {a.rotulo}
               </button>
             ))}
+          </div>
+        </div>
+      )}
+
+      {dados.lembreteMedidas && (
+        <div className="linha-deload">
+          <p>{dados.lembreteMedidas}</p>
+          <div className="acoes-deload">
+            <button className="botao-link" onClick={abrirMedidas}>
+              Abrir medidas
+            </button>
           </div>
         </div>
       )}

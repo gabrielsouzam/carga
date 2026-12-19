@@ -206,7 +206,15 @@ describe("montarHoje", () => {
     { id: 2, nome: "Superior A", diaSemana: 2, exercicios: 7, ultimaData: null },
   ];
   const deload = { semanaAtual: false, proximaSemana: false, seriesNaSemana: false, aviso: null };
-  const base = { ciclo, treinos, sessaoAberta: null, finalizadasNaSemana: [], atividadesDaSemana: [], deload };
+  const base = {
+    ciclo,
+    treinos,
+    sessaoAberta: null,
+    finalizadasNaSemana: [],
+    atividadesDaSemana: [],
+    deload,
+    lembreteMedidas: null,
+  };
 
   it("acha o treino do dia, ordena de segunda a sábado e calcula a semana", () => {
     const r = montarHoje({ ...base, hoje: "2026-12-15" });

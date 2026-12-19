@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { item, opcao, sessao } from "./api/fixtures";
-import type { LinhaAtividade } from "./api/linhas";
+import type { LinhaAtividade, LinhaAvaliacao } from "./api/linhas";
 import type { Ambiente } from "./auth/middleware";
 import { criarApp } from "./index";
 import type { Repositorio } from "./repositorio";
@@ -20,10 +20,10 @@ function repositorioFalso(sobrescrever: Partial<Repositorio>): Repositorio {
   });
 }
 
-function montar(sobrescrever: Partial<Repositorio> = {}) {
+function montar(sobrescrever: Partial<Repositorio> = {}, usuarioId = USUARIO) {
   const repo = repositorioFalso(sobrescrever);
   const app = criarApp({
-    auth: { atalhoDev: true, buscarUsuarios: async () => [{ id: USUARIO }] },
+    auth: { atalhoDev: true, buscarUsuarios: async () => [{ id: usuarioId }] },
     repositorio: () => repo,
     agora,
   });
@@ -82,6 +82,10 @@ describe("rotas", () => {
       ["GET", "/api/volume"],
       ["POST", "/api/deloads"],
       ["DELETE", "/api/deloads/2026-12-14"],
+      ["GET", "/api/avaliacoes"],
+      ["POST", "/api/avaliacoes"],
+      ["PUT", "/api/avaliacoes/1"],
+      ["DELETE", "/api/avaliacoes/1"],
     ]) {
       expect((await app.request(caminho!, { method: metodo }, env)).status, `${metodo} ${caminho}`).toBe(401);
     }
@@ -220,6 +224,7 @@ describe("rotas", () => {
       atividadesEntre,
       deloads: async () => [],
       seriesEntre: async () => [],
+      ultimaDataAvaliacao: async () => null,
       seriesFinalizadasEntre: async () => [],
     });
     const r = await pedir("/api/hoje");
@@ -231,6 +236,7 @@ describe("rotas", () => {
       feitosNaSemana: [],
       atividadesDaSemana: [{ id: 3, data: "2026-12-16", ritmoSegKm: 323 }],
       deload: { semanaAtual: false, proximaSemana: false, seriesNaSemana: false, aviso: null },
+      lembreteMedidas: null,
     });
     expect(finalizadasEntre).toHaveBeenCalledWith(USUARIO, "2026-12-14", "2026-12-20");
     expect(atividadesEntre).toHaveBeenCalledWith(USUARIO, "2026-12-14", "2026-12-20");
@@ -251,6 +257,7 @@ describe("rotas", () => {
       atividadesEntre: async () => [],
       deloads: async () => [],
       seriesEntre: async () => [{ sessaoId: 9, itemId: 1, exercicioId: 10, numero: 1, lado: null }],
+      ultimaDataAvaliacao: async () => null,
       seriesFinalizadasEntre,
     });
     const r = await pedir("/api/hoje");
@@ -271,11 +278,40 @@ describe("rotas", () => {
       atividadesEntre: async () => [],
       deloads: async () => ["2026-12-14"],
       seriesEntre: async () => [],
+      ultimaDataAvaliacao: async () => null,
       seriesFinalizadasEntre: async () => [],
     });
     expect(await (await pedir("/api/hoje")).json()).toMatchObject({
       deload: { semanaAtual: true, proximaSemana: false, aviso: null },
     });
+  });
+
+  it("GET /api/hoje lembra de refazer as medidas a partir de 6 semanas da última avaliação", async () => {
+    const hojeCom = (ultima: string | null) => {
+      const ultimaDataAvaliacao = vi.fn(async () => ultima);
+      const { pedir } = montar({
+        cicloAtual: async () => ciclo,
+        treinosDoCiclo: async () => [],
+        sessaoAberta: async () => null,
+        finalizadasEntre: async () => [],
+        atividadesEntre: async () => [],
+        deloads: async () => [],
+        seriesEntre: async () => [],
+        seriesFinalizadasEntre: async () => [],
+        ultimaDataAvaliacao,
+      });
+      return { pedir, ultimaDataAvaliacao };
+    };
+    const lembrete = async (ultima: string | null) => {
+      const { pedir, ultimaDataAvaliacao } = hojeCom(ultima);
+      const r = (await (await pedir("/api/hoje")).json()) as { lembreteMedidas: string | null };
+      expect(ultimaDataAvaliacao).toHaveBeenCalledWith(USUARIO);
+      return r.lembreteMedidas;
+    };
+    // Hoje é 17/12: 35 dias antes é 12/11 e 42 dias antes é 05/11.
+    expect(await lembrete(null)).toBeNull();
+    expect(await lembrete("2026-11-12")).toBeNull();
+    expect(await lembrete("2026-11-05")).toBe("Hora de refazer as medidas");
   });
 
   describe("deloads", () => {
@@ -636,6 +672,161 @@ describe("rotas", () => {
         const { pedir, json } = montar();
         expect((await pedir("/api/atividades/abc", json("PATCH", { duracaoMin: 30 }))).status).toBe(404);
       });
+    });
+  });
+
+  describe("avaliações", () => {
+    const OUTRO = 8;
+    const conflitoD1 = () =>
+      new Error("Failed query", {
+        cause: new Error("D1_ERROR: UNIQUE constraint failed: avaliacao.usuario_id, avaliacao.data: SQLITE_CONSTRAINT"),
+      });
+
+    /** Avaliações em memória, separadas por usuário como o repositório real (que filtra por usuario_id). */
+    function emMemoria() {
+      type Gravada = LinhaAvaliacao & { usuarioId: number };
+      const banco: Gravada[] = [];
+      let proximo = 1;
+      const copia = ({ usuarioId: _, ...l }: Gravada): LinhaAvaliacao => structuredClone(l);
+      const doUsuario = (u: number, id: number) => banco.find((a) => a.id === id && a.usuarioId === u);
+      const dataUsada = (u: number, data: string, menos?: number) =>
+        banco.some((a) => a.usuarioId === u && a.data === data && a.id !== menos);
+      const repo: Partial<Repositorio> = {
+        avaliacoes: async (u) => banco.filter((a) => a.usuarioId === u).map(copia),
+        avaliacao: async (u, id) => {
+          const a = doUsuario(u, id);
+          return a ? copia(a) : null;
+        },
+        criarAvaliacao: async (u, dados) => {
+          if (dataUsada(u, dados.data)) throw conflitoD1();
+          const a = { ...structuredClone(dados), id: proximo++, usuarioId: u, criadoEm: "2026-12-17 18:00:00" };
+          banco.push(a);
+          return copia(a);
+        },
+        substituirAvaliacao: async (u, id, dados) => {
+          const a = doUsuario(u, id);
+          if (!a) return null;
+          if (dataUsada(u, dados.data, id)) throw conflitoD1();
+          Object.assign(a, structuredClone(dados));
+          return copia(a);
+        },
+        apagarAvaliacao: async (u, id) => {
+          const i = banco.findIndex((a) => a.id === id && a.usuarioId === u);
+          if (i < 0) return false;
+          banco.splice(i, 1);
+          return true;
+        },
+      };
+      return { banco, repo };
+    }
+
+    const corpo = (p: Record<string, unknown> = {}) => ({
+      data: "2026-11-01",
+      pesoKg: 83,
+      medidas: [
+        { ponto: "triceps", valor: 14 },
+        { ponto: "abdominal", valor: 24 },
+        { ponto: "coxa", valor: 20 },
+        { ponto: "cintura", valor: 86 },
+      ],
+      ...p,
+    });
+
+    it("cria, lista com a comparação pela data e só com as dobras em comum", async () => {
+      const { repo } = emMemoria();
+      const { pedir, json } = montar(repo);
+      // A mais recente é lançada primeiro: a comparação é pela data, não pela criação.
+      const r1 = await pedir(
+        "/api/avaliacoes",
+        json("POST", {
+          data: "2026-12-15",
+          pesoKg: 82.4,
+          observacao: " mesmo avaliador ",
+          medidas: [
+            { ponto: "cintura", valor: 84.5 },
+            { ponto: "triceps", valor: 13 },
+          ],
+        }),
+      );
+      expect(r1.status).toBe(201);
+      expect(await r1.json()).toMatchObject({ data: "2026-12-15", observacao: "mesmo avaliador", comparacao: null });
+
+      const r2 = await pedir("/api/avaliacoes", json("POST", corpo()));
+      expect(r2.status).toBe(201);
+      expect(await r2.json()).toMatchObject({ data: "2026-11-01", comparacao: null });
+
+      const lista = (await (await pedir("/api/avaliacoes")).json()) as { avaliacoes: { data: string; comparacao: unknown }[] };
+      expect(lista.avaliacoes.map((a) => a.data)).toEqual(["2026-12-15", "2026-11-01"]);
+      expect(lista.avaliacoes[0]!.comparacao).toMatchObject({
+        somaDobras: { atual: 13, anterior: 14, pontos: 1 },
+        diferencas: [
+          { ponto: "triceps", valor: -1 },
+          { ponto: "cintura", valor: -1.5 },
+        ],
+        diferencaPeso: -0.6,
+      });
+    });
+
+    it("POST responde 400 para validação e 409 para data já usada", async () => {
+      const { repo } = emMemoria();
+      const { pedir, json } = montar(repo);
+      const invalido = await pedir("/api/avaliacoes", json("POST", corpo({ medidas: [{ ponto: "triceps", valor: 81 }] })));
+      expect(invalido.status).toBe(400);
+      expect(await invalido.json()).toEqual({ erro: "A dobra Tríceps deve ficar entre 1 e 80 mm." });
+      expect((await pedir("/api/avaliacoes", json("POST", corpo({ data: "2026-12-18" })))).status).toBe(400);
+      expect((await pedir("/api/avaliacoes", json("POST", { data: "2026-11-01" }))).status).toBe(400);
+
+      expect((await pedir("/api/avaliacoes", json("POST", corpo()))).status).toBe(201);
+      const repetida = await pedir("/api/avaliacoes", json("POST", corpo({ pesoKg: 80 })));
+      expect(repetida.status).toBe(409);
+      expect(await repetida.json()).toEqual({ erro: "Já existe uma avaliação nesta data." });
+    });
+
+    it("PUT substitui tudo, com 400, 404 e 409", async () => {
+      const { repo, banco } = emMemoria();
+      const { pedir, json } = montar(repo);
+      await pedir("/api/avaliacoes", json("POST", corpo()));
+      await pedir("/api/avaliacoes", json("POST", corpo({ data: "2026-12-01" })));
+
+      const r = await pedir(
+        "/api/avaliacoes/1",
+        json("PUT", { data: "2026-10-30", medidas: [{ ponto: "peitoral", valor: 9 }] }),
+      );
+      expect(r.status).toBe(200);
+      expect(await r.json()).toMatchObject({ id: 1, data: "2026-10-30", pesoKg: null, medidas: [{ ponto: "peitoral" }] });
+      expect(banco[0]!.medidas).toEqual([{ ponto: "peitoral", valor: 9 }]);
+
+      expect((await pedir("/api/avaliacoes/1", json("PUT", { data: "2026-10-30" }))).status).toBe(400);
+      expect((await pedir("/api/avaliacoes/1", json("PUT", corpo({ data: "2026-12-01" })))).status).toBe(409);
+      expect((await pedir("/api/avaliacoes/99", json("PUT", corpo()))).status).toBe(404);
+      expect((await pedir("/api/avaliacoes/abc", json("PUT", corpo()))).status).toBe(404);
+    });
+
+    it("DELETE apaga a avaliação com as medidas e responde 204, ou 404", async () => {
+      const { repo, banco } = emMemoria();
+      const { pedir, json } = montar(repo);
+      await pedir("/api/avaliacoes", json("POST", corpo()));
+      expect((await pedir("/api/avaliacoes/1", { method: "DELETE" })).status).toBe(204);
+      expect(banco).toEqual([]);
+      expect(await (await pedir("/api/avaliacoes")).json()).toEqual({ avaliacoes: [] });
+      expect((await pedir("/api/avaliacoes/1", { method: "DELETE" })).status).toBe(404);
+    });
+
+    it("um usuário não lê, edita nem apaga a avaliação de outro", async () => {
+      const { repo, banco } = emMemoria();
+      const dono = montar(repo);
+      const outro = montar(repo, OUTRO);
+      await dono.pedir("/api/avaliacoes", dono.json("POST", corpo()));
+
+      expect(await (await outro.pedir("/api/avaliacoes")).json()).toEqual({ avaliacoes: [] });
+      expect((await outro.pedir("/api/avaliacoes/1", outro.json("PUT", corpo({ pesoKg: 70 })))).status).toBe(404);
+      expect((await outro.pedir("/api/avaliacoes/1", { method: "DELETE" })).status).toBe(404);
+      // A mesma data é livre para o outro usuário: o índice único é por usuário.
+      expect((await outro.pedir("/api/avaliacoes", outro.json("POST", corpo({ pesoKg: 60 })))).status).toBe(201);
+
+      expect(banco.find((a) => a.id === 1)).toMatchObject({ usuarioId: USUARIO, pesoKg: 83 });
+      const doDono = (await (await dono.pedir("/api/avaliacoes")).json()) as { avaliacoes: { id: number; pesoKg: number }[] };
+      expect(doDono.avaliacoes).toEqual([expect.objectContaining({ id: 1, pesoKg: 83 })]);
     });
   });
 });

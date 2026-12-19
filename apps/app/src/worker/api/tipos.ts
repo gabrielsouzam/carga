@@ -1,4 +1,15 @@
-import type { FaixaRir, Lado, Musculo, SugestaoCarga, TipoAtividade, TipoAvisoDeload, TipoCarga } from "@carga/domain";
+import type {
+  FaixaRir,
+  Lado,
+  Musculo,
+  Ponto,
+  SugestaoCarga,
+  TipoAtividade,
+  TipoAvisoDeload,
+  TipoCarga,
+  TipoPonto,
+  UnidadePonto,
+} from "@carga/domain";
 
 /*
  * Formato das respostas da API. O React importa os tipos daqui: este arquivo não pode
@@ -60,6 +71,8 @@ export interface RespostaHoje {
   /** Corridas e futebóis de segunda a domingo desta semana, da mais recente para a mais antiga. */
   atividadesDaSemana: AtividadeResposta[];
   deload: DeloadHoje;
+  /** "Hora de refazer as medidas" a partir de 6 semanas desde a última avaliação; null sem nenhuma. */
+  lembreteMedidas: string | null;
 }
 
 export interface TreinoFeito {
@@ -214,6 +227,42 @@ export interface AtividadeResposta {
 export interface RespostaAtividades {
   /** Da mais recente para a mais antiga. */
   atividades: AtividadeResposta[];
+}
+
+export interface MedidaResposta {
+  ponto: Ponto;
+  nome: string;
+  tipo: TipoPonto;
+  unidade: UnidadePonto;
+  valor: number;
+}
+
+/** Comparação com a avaliação anterior por data. */
+export interface ComparacaoResposta {
+  /** Só as dobras medidas nas duas; null sem anterior ou sem dobra em comum. */
+  somaDobras: { atual: number; anterior: number; pontos: number } | null;
+  /** Atual menos anterior, por ponto medido nas duas, na ordem do catálogo. */
+  diferencas: MedidaResposta[];
+  diferencaPeso: number | null;
+}
+
+export interface AvaliacaoResposta {
+  id: number;
+  /** Data local. */
+  data: string;
+  pesoKg: number | null;
+  observacao: string | null;
+  /** Na ordem do catálogo. */
+  medidas: MedidaResposta[];
+  /** Soma de todas as dobras desta avaliação, sem comparar. */
+  somaDobras: { soma: number; pontos: number };
+  /** null quando não há avaliação anterior. */
+  comparacao: ComparacaoResposta | null;
+}
+
+export interface RespostaAvaliacoes {
+  /** Da mais recente para a mais antiga, por data. */
+  avaliacoes: AvaliacaoResposta[];
 }
 
 export interface VolumeResposta {

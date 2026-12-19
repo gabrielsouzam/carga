@@ -2,10 +2,11 @@ import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /*
- * Três partes:
+ * Quatro partes:
  * - plano (ciclo, treino, item_treino, exercicio, exercicio_musculo, opcao_item): o que deveria ser feito;
  * - registro (sessao, serie): o que foi feito;
- * - atividade: corrida e futebol, fora do plano e da progressão.
+ * - atividade: corrida e futebol, fora do plano e da progressão;
+ * - avaliacao e medida: dobras e circunferências, também fora da progressão.
  * Um ciclo novo é criado quando o plano muda, para o histórico continuar apontando
  * para os itens que existiam na época.
  */
@@ -238,4 +239,63 @@ export const deload = sqliteTable(
     criadoEm: text("criado_em").notNull().default(sql`(CURRENT_TIMESTAMP)`),
   },
   (t) => [uniqueIndex("deload_usuario_semana_unq").on(t.usuarioId, t.semanaInicio)],
+);
+
+/** Pontos de medida. Iguais a PONTOS do domain (um teste confere). */
+export const CODIGOS_PONTO = [
+  "peitoral",
+  "axilar_media",
+  "triceps",
+  "subescapular",
+  "abdominal",
+  "suprailiaca",
+  "coxa",
+  "biceps",
+  "panturrilha",
+  "torax",
+  "cintura",
+  "abdomen",
+  "quadril",
+  "braco_d",
+  "braco_e",
+  "coxa_d",
+  "coxa_e",
+  "panturrilha_d",
+  "panturrilha_e",
+] as const;
+
+/**
+ * Avaliação de dobras e circunferências, feita por um avaliador e lançada depois. Uma por dia.
+ * Fora de progressão, sugestão, volume e deload.
+ */
+export const avaliacao = sqliteTable(
+  "avaliacao",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    usuarioId: integer("usuario_id")
+      .notNull()
+      .references(() => usuario.id),
+    /** YYYY-MM-DD no fuso do usuário. Editável. */
+    data: text("data").notNull(),
+    pesoKg: real("peso_kg"),
+    observacao: text("observacao"),
+    criadoEm: text("criado_em").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [uniqueIndex("avaliacao_usuario_data_unq").on(t.usuarioId, t.data)],
+);
+
+/**
+ * Um valor medido numa avaliação: dobra em mm ou circunferência em cm (o tipo vem do catálogo
+ * do domain). Apagar a avaliação apaga as medidas no mesmo batch.
+ */
+export const medida = sqliteTable(
+  "medida",
+  {
+    avaliacaoId: integer("avaliacao_id")
+      .notNull()
+      .references(() => avaliacao.id),
+    ponto: text("ponto", { enum: CODIGOS_PONTO }).notNull(),
+    valor: real("valor").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.avaliacaoId, t.ponto] })],
 );
