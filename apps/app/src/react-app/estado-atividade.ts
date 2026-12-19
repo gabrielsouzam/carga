@@ -1,5 +1,6 @@
-import { type AtividadePlanejada, ESFORCO_MAXIMO, type TipoAtividade, atividadePlanejada, diaDaSemana } from "@carga/domain";
+import { type AtividadePlanejada, ESFORCO_MAXIMO, type TipoAtividade, atividadePlanejada, diaDaSemana, somarDias } from "@carga/domain";
 import type { AtividadeResposta, RespostaHoje } from "../worker/api/tipos";
+import { type PontoGrafico, dataEixo, formatarMinSeg } from "./estado-grafico";
 import { NOME_ATIVIDADE, dataCurtaSemana, formatarDistancia, formatarDuracao, formatarNumero, formatarRitmo } from "./formatar";
 
 /*
@@ -181,4 +182,28 @@ export function corpoDoPatch(original: AtividadeResposta, novo: CorpoAtividade):
 export function passoEsforco(valor: number | null, dir: 1 | -1): number {
   if (valor === null) return 5;
   return Math.min(ESFORCO_MAXIMO, Math.max(0, valor + dir));
+}
+
+/* Gráfico de ritmo e lista da tela Atividades. */
+
+/** Dias do gráfico de ritmo: 366 contando hoje, o maior intervalo da rota. */
+export const DIAS_GRAFICO_RITMO = 366;
+export const DIAS_LISTA_ATIVIDADES = 30;
+
+/** A lista mostra os últimos 30 dias até hoje (a tela pede 12 meses, para o gráfico). */
+export function ultimos30Dias(atividades: AtividadeResposta[], hoje: string): AtividadeResposta[] {
+  const de = somarDias(hoje, -(DIAS_LISTA_ATIVIDADES - 1));
+  return atividades.filter((a) => a.data >= de && a.data <= hoje);
+}
+
+/** Um ponto por corrida com distância: o ritmo em segundos por km, da mais antiga para a mais recente. */
+export function graficoRitmo(atividades: AtividadeResposta[]): PontoGrafico[] {
+  return atividades
+    .filter((a) => a.tipo === "corrida" && a.ritmoSegKm !== null && a.distanciaKm !== null)
+    .reverse()
+    .map((a) => ({
+      x: a.data,
+      y: a.ritmoSegKm!,
+      texto: `${dataEixo(a.data)} · ${formatarMinSeg(a.ritmoSegKm!)} /km · ${formatarDistancia(a.distanciaKm!)}`,
+    }));
 }

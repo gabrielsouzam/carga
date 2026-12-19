@@ -2,7 +2,8 @@ import type { EntradaHistorico, ItemDoTreino } from "../worker/api/tipos";
 import { ROTULO_DELOAD } from "./estado-deload";
 import { rotuloLinha } from "./estado-registro";
 import { valorCarga } from "./estado-treino";
-import { dataCurtaSemana, formatarNumero } from "./formatar";
+import { type PontoGrafico, dataEixo } from "./estado-grafico";
+import { dataCurtaSemana, formatarCarga, formatarNumero } from "./formatar";
 
 /*
  * Cálculos da tela Histórico. A API devolve todas as variações do item de uma vez; o
@@ -73,4 +74,47 @@ export function linhasHistorico(e: Pick<EntradaHistorico, "series" | "tipoCarga"
     reps: String(s.reps),
     rir: String(s.rir),
   }));
+}
+
+/* Gráfico de carga, acima da lista. */
+
+export const TEXTO_ESCOLHA_VARIACAO = "Escolha uma variação para ver o gráfico.";
+
+/** A variação do gráfico: a do filtro, ou a única do item. null no "Todas" de um item com variações. */
+export function exercicioDoGrafico(item: ItemDoTreino, filtro: Filtro): number | null {
+  if (filtro !== "todas") return filtro;
+  return item.opcoes.length === 1 ? item.opcoes[0]!.exercicioId : null;
+}
+
+export interface GraficoCarga {
+  rotuloEixo: string;
+  pontos: PontoGrafico[];
+}
+
+/**
+ * Um ponto por sessão finalizada da variação, da mais antiga para a mais recente: a
+ * cargaDaSessao (que já resolve os lados). Sessão de deload é vazada e fica fora da linha. Na
+ * assistida, a linha é a assistência, sem inverter o eixo. Na corporal sem peso extra em
+ * nenhuma sessão, a linha é a menor repetição da sessão; com peso extra, é o peso extra.
+ */
+export function graficoCarga(entradas: EntradaHistorico[], exercicioId: number): GraficoCarga {
+  // A API manda da mais recente para a mais antiga.
+  const sessoes = entradas
+    .filter((e) => e.exercicioId === exercicioId && !e.emAndamento && e.carga !== null && e.series.length > 0)
+    .reverse();
+  const tipo = sessoes[0]?.tipoCarga ?? "normal";
+  const porReps = tipo === "corporal" && sessoes.every((e) => e.carga === 0);
+  const rotuloEixo = porReps
+    ? "Repetições (menor série)"
+    : tipo === "assistida"
+      ? "Assistência (kg), menor é melhor"
+      : tipo === "corporal"
+        ? "Peso extra (kg)"
+        : "Carga (kg)";
+  const pontos = sessoes.map((e): PontoGrafico => {
+    const y = porReps ? Math.min(...e.series.map((s) => s.reps)) : e.carga!;
+    const valor = porReps ? `${y} reps` : formatarCarga(y, tipo);
+    return { x: e.data, y, vazado: e.deload, texto: `${dataEixo(e.data)} · ${valor}${e.deload ? " · deload" : ""}` };
+  });
+  return { rotuloEixo, pontos };
 }

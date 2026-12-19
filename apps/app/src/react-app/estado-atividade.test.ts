@@ -4,6 +4,8 @@ import {
   corpoDoPatch,
   corpoDoRascunho,
   diaSemMusculacao,
+  graficoRitmo,
+  ultimos30Dias,
   lerDecimal,
   linhaListaAtividade,
   marcaDia,
@@ -226,5 +228,31 @@ describe("formulário", () => {
     expect(passoEsforco(10, 1)).toBe(10);
     expect(passoEsforco(0, -1)).toBe(0);
     expect(passoEsforco(6, -1)).toBe(5);
+  });
+});
+
+describe("gráfico de ritmo", () => {
+  // A API manda da mais recente para a mais antiga.
+  const lista = [
+    corrida({ id: 5, data: "2026-12-16", distanciaKm: 6.2, ritmoSegKm: 307 }),
+    futebol({ id: 4, data: "2026-12-10" }),
+    corrida({ id: 3, data: "2026-12-09", distanciaKm: null, ritmoSegKm: null }),
+    corrida({ id: 2, data: "2026-12-02", distanciaKm: 5, ritmoSegKm: 330 }),
+  ];
+
+  it("só corridas com distância, da mais antiga para a mais recente", () => {
+    expect(graficoRitmo(lista).map((p) => [p.x, p.y])).toEqual([
+      ["2026-12-02", 330],
+      ["2026-12-16", 307],
+    ]);
+  });
+
+  it("texto em min:ss por km, com a distância", () => {
+    expect(graficoRitmo(lista)[1]!.texto).toBe("16/12 · 5:07 /km · 6,2 km");
+  });
+
+  it("a lista fica nos últimos 30 dias até hoje", () => {
+    const antigas = [corrida({ id: 9, data: "2026-11-20" }), corrida({ id: 8, data: "2026-11-19" })];
+    expect(ultimos30Dias([...lista, ...antigas], "2026-12-19").map((a) => a.id)).toEqual([5, 4, 3, 2, 9]);
   });
 });

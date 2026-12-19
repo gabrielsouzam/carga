@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { RespostaVolume, VolumeResposta } from "../worker/api/tipos";
+import type { RespostaHistoricoVolume, RespostaVolume, VolumeResposta } from "../worker/api/tipos";
 import {
   TEXTO_SEMANA_VAZIA,
   barraVolume,
+  graficoVolume,
+  opcoesMusculo,
+  volumeVisivel,
   intervaloSemana,
   navegacaoSemana,
   semanaVazia,
@@ -84,5 +87,59 @@ describe("semanaVazia", () => {
 
   it("uma série indireta já basta", () => {
     expect(semanaVazia(resp(v(0, 1)))).toBe(false);
+  });
+});
+
+describe("gráfico de volume", () => {
+  const semana = (inicio: string, feito: number, planejado: number | null, extra: { deload?: boolean; emAndamento?: boolean } = {}) => ({
+    inicio,
+    fim: inicio,
+    deload: extra.deload ?? false,
+    emAndamento: extra.emAndamento ?? false,
+    musculos: [
+      { musculo: "peito" as const, nome: "Peito", feito: v(feito, 0), planejado: planejado === null ? null : v(planejado, 0) },
+      { musculo: "costas" as const, nome: "Costas", feito: v(0, 0), planejado: planejado === null ? null : v(9, 0) },
+    ],
+  });
+  const r: RespostaHistoricoVolume = {
+    semanas: [
+      semana("2026-11-23", 5, null),
+      semana("2026-11-30", 8, 8),
+      semana("2026-12-07", 3, 4, { deload: true }),
+      semana("2026-12-14", 2, 8, { emAndamento: true }),
+    ],
+  };
+
+  it("opções de músculo na ordem da resposta, o primeiro é o padrão", () => {
+    expect(opcoesMusculo(r)).toEqual([
+      { musculo: "peito", nome: "Peito" },
+      { musculo: "costas", nome: "Costas" },
+    ]);
+  });
+
+  it("uma barra por semana, em ordem, com o planejado na linha fina e null antes do ciclo", () => {
+    const pontos = graficoVolume(r, "peito");
+    expect(pontos.map((p) => [p.x, p.y, p.extra])).toEqual([
+      ["2026-11-23", 5, null],
+      ["2026-11-30", 8, 8],
+      ["2026-12-07", 3, 4],
+      ["2026-12-14", 2, 8],
+    ]);
+  });
+
+  it("deload vazado e textos com deload e em andamento", () => {
+    const pontos = graficoVolume(r, "peito");
+    expect(pontos.map((p) => p.vazado)).toEqual([false, false, true, false]);
+    expect(pontos.map((p) => p.texto)).toEqual([
+      "23/11 · 5 séries",
+      "30/11 · 8 de 8 séries",
+      "07/12 · 3 de 4 séries · deload",
+      "14/12 · 2 de 8 séries · em andamento",
+    ]);
+  });
+
+  it("aparece com pelo menos 2 semanas com séries feitas", () => {
+    expect(volumeVisivel(graficoVolume(r, "peito"))).toBe(true);
+    expect(volumeVisivel(graficoVolume(r, "costas"))).toBe(false);
   });
 });

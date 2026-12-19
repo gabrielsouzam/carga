@@ -10,7 +10,7 @@ import {
   volumePorMusculo,
 } from "@carga/domain";
 import type { LinhaExercicioMusculo, LinhaItemPlanejado, LinhaSerieVolume } from "./linhas";
-import type { RespostaVolume } from "./tipos";
+import type { RespostaHistoricoVolume, RespostaVolume } from "./tipos";
 
 /**
  * Query `semana` do GET /volume: a segunda-feira da semana. Sem ela, a semana de hoje.
@@ -62,5 +62,68 @@ export function montarVolume(p: {
       feito: f.volume,
       planejado: planejado[i]!.volume,
     })),
+  };
+}
+
+export const MAX_SEMANAS_HISTORICO = 26;
+export const SEMANAS_HISTORICO_PADRAO = 12;
+
+/** Query `semanas` do GET /volume/historico: inteiro de 1 a 26; sem ela, 12. */
+export function lerSemanas(texto: string | undefined): { ok: true; semanas: number } | { ok: false; erro: string } {
+  if (texto === undefined) return { ok: true, semanas: SEMANAS_HISTORICO_PADRAO };
+  const n = /^[1-9]\d*$/.test(texto) ? Number(texto) : NaN;
+  if (!(n >= 1 && n <= MAX_SEMANAS_HISTORICO)) {
+    return { ok: false, erro: `semanas deve ser um inteiro de 1 a ${MAX_SEMANAS_HISTORICO}.` };
+  }
+  return { ok: true, semanas: n };
+}
+
+/** Segunda-feira da primeira semana do histórico, contando a atual. */
+export function inicioHistoricoVolume(hoje: string, semanas: number): string {
+  return somarDias(segundaDaSemana(hoje), -7 * (semanas - 1));
+}
+
+/**
+ * Volume das últimas `semanas` semanas (a atual entra, em andamento), da mais antiga para a
+ * mais recente. Cada semana passa por montarVolume, com as séries pela data da sessão. O
+ * planejado vem do ciclo atual e é null nas semanas anteriores à do início do ciclo.
+ */
+export function montarHistoricoVolume(p: {
+  hoje: string;
+  semanas: number;
+  cicloInicio: string;
+  series: LinhaSerieVolume[];
+  itensPlanejados: LinhaItemPlanejado[];
+  musculos: LinhaExercicioMusculo[];
+  deloads: ReadonlySet<string>;
+}): RespostaHistoricoVolume {
+  const atual = segundaDaSemana(p.hoje);
+  const inicioCiclo = segundaDaSemana(p.cicloInicio);
+  const porSemana = new Map<string, LinhaSerieVolume[]>();
+  for (const s of p.series) {
+    const segunda = segundaDaSemana(s.data);
+    porSemana.set(segunda, [...(porSemana.get(segunda) ?? []), s]);
+  }
+  const primeira = inicioHistoricoVolume(p.hoje, p.semanas);
+  return {
+    semanas: Array.from({ length: p.semanas }, (_, i) => {
+      const inicio = somarDias(primeira, 7 * i);
+      const v = montarVolume({
+        inicio,
+        inicioSemanaAtual: atual,
+        series: porSemana.get(inicio) ?? [],
+        itensPlanejados: p.itensPlanejados,
+        musculos: p.musculos,
+        deload: p.deloads.has(inicio),
+      });
+      const semPlanejado = inicio < inicioCiclo;
+      return {
+        inicio,
+        fim: v.fim,
+        deload: v.deload,
+        emAndamento: inicio === atual,
+        musculos: v.musculos.map((m) => ({ ...m, planejado: semPlanejado ? null : m.planejado })),
+      };
+    }),
   };
 }

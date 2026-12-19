@@ -6,7 +6,7 @@ import { ehConflitoDeload, fimSemanasCompletas, lerSemanaDeload, montarDeloadHoj
 import { lerExercicios, montarHistorico } from "./api/historico";
 import { montarHoje, montarTreino } from "./api/montar";
 import { lerObservacao } from "./api/observacao";
-import { lerSemana, montarVolume } from "./api/volume";
+import { inicioHistoricoVolume, lerSemana, lerSemanas, montarHistoricoVolume, montarVolume } from "./api/volume";
 import { decidirAbertura, ehConflitoSessaoAberta, faltamNaSessao } from "./api/sessoes";
 import type { LinhaSessaoAberta } from "./api/linhas";
 import type {
@@ -18,6 +18,7 @@ import type {
   RespostaDeload,
   RespostaFinalizar,
   RespostaHistorico,
+  RespostaHistoricoVolume,
   RespostaObservacao,
   RespostaSessao,
   RespostaVolume,
@@ -391,6 +392,36 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
             musculos,
             deload: deloads.includes(semana.inicio),
           }) satisfies RespostaVolume,
+          200,
+        );
+      })
+
+      // Volume das últimas semanas, para o gráfico: a mesma montagem de /volume, uma vez por semana.
+      .get("/volume/historico", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const data = hoje();
+        const lidas = lerSemanas(c.req.query("semanas"));
+        if (!lidas.ok) return c.json({ erro: lidas.erro }, 400);
+        const ciclo = await repo.cicloAtual(u, data);
+        if (!ciclo) return c.json({ erro: SEM_CICLO }, 409);
+        const [series, itensPlanejados, deloads] = await Promise.all([
+          repo.seriesEntre(u, inicioHistoricoVolume(data, lidas.semanas), somarDias(segundaDaSemana(data), 6)),
+          repo.itensPlanejadosDoCiclo(ciclo.id),
+          repo.deloads(u),
+        ]);
+        const exercicioIds = [...new Set([...series, ...itensPlanejados].map((x) => x.exercicioId))];
+        const musculos = await repo.musculosDosExercicios(exercicioIds);
+        return c.json(
+          montarHistoricoVolume({
+            hoje: data,
+            semanas: lidas.semanas,
+            cicloInicio: ciclo.dataInicio,
+            series,
+            itensPlanejados,
+            musculos,
+            deloads: new Set(deloads),
+          }) satisfies RespostaHistoricoVolume,
           200,
         );
       })

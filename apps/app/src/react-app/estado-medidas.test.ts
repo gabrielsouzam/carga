@@ -5,6 +5,8 @@ import {
   corpoDoRascunho,
   dataAvaliacao,
   formatarDiferenca,
+  graficoMedidas,
+  opcoesGraficoMedidas,
   linhaListaAvaliacao,
   linhasValores,
   rascunhoInicial,
@@ -145,5 +147,79 @@ describe("formulário", () => {
     r.valores.coxa = "";
     r.peso = "oitenta";
     expect(corpoDoRascunho(r)).toEqual({ ok: false, erro: "Peso inválido. Use números, como 82,4." });
+  });
+});
+
+describe("gráfico de medidas", () => {
+  // A API manda da mais recente para a mais antiga.
+  const lista = [
+    avaliacao({
+      id: 3,
+      data: "2026-12-15",
+      pesoKg: 81,
+      medidas: [dobra("triceps", "Tríceps", 12), dobra("abdominal", "Abdominal", 20), dobra("coxa", "Coxa", 15), circ("cintura", "Cintura", 84)],
+    }),
+    avaliacao({
+      id: 2,
+      data: "2026-11-15",
+      pesoKg: null,
+      medidas: [dobra("triceps", "Tríceps", 13), dobra("abdominal", "Abdominal", 21), dobra("peitoral", "Peitoral", 9)],
+    }),
+    avaliacao({
+      id: 1,
+      data: "2026-10-15",
+      pesoKg: 83,
+      medidas: [dobra("triceps", "Tríceps", 14), dobra("abdominal", "Abdominal", 22.5), dobra("coxa", "Coxa", 16)],
+    }),
+  ];
+
+  it("opções: peso, soma e os pontos com pelo menos 2 avaliações, na ordem do catálogo", () => {
+    expect(opcoesGraficoMedidas(lista)).toEqual([
+      { valor: "peso", rotulo: "Peso" },
+      { valor: "soma", rotulo: "Soma das dobras" },
+      { valor: "triceps", rotulo: "Tríceps" },
+      { valor: "abdominal", rotulo: "Abdominal" },
+      { valor: "coxa", rotulo: "Coxa" },
+    ]);
+  });
+
+  it("um ponto com 1 avaliação só não aparece na escolha", () => {
+    const valores = opcoesGraficoMedidas(lista).map((o) => o.valor);
+    expect(valores).not.toContain("peitoral");
+    expect(valores).not.toContain("cintura");
+  });
+
+  it("soma só com as dobras presentes em todas, e diz quantas entraram", () => {
+    const g = graficoMedidas(lista, "soma");
+    expect(g.pontos.map((p) => [p.x, p.y])).toEqual([
+      ["2026-10-15", 36.5],
+      ["2026-11-15", 34],
+      ["2026-12-15", 32],
+    ]);
+    expect(g.nota).toBe("Soma de 2 dobras presentes em todas as avaliações: Tríceps e Abdominal.");
+    expect(g.rotuloEixo).toBe("Soma das dobras (mm)");
+    expect(g.pontos[2]!.texto).toBe("15 de dez de 2026 · 32 mm");
+  });
+
+  it("sem dobra comum a todas, a opção da soma some", () => {
+    const semComum = [
+      lista[0]!,
+      avaliacao({ id: 2, data: "2026-11-15", medidas: [dobra("peitoral", "Peitoral", 9)] }),
+    ];
+    expect(opcoesGraficoMedidas(semComum).map((o) => o.valor)).not.toContain("soma");
+  });
+
+  it("peso e ponto: só as avaliações que têm o valor, da mais antiga para a mais recente", () => {
+    const peso = graficoMedidas(lista, "peso");
+    expect(peso.pontos.map((p) => [p.x, p.y])).toEqual([
+      ["2026-10-15", 83],
+      ["2026-12-15", 81],
+    ]);
+    expect(peso.rotuloEixo).toBe("Peso (kg)");
+    expect(peso.nota).toBeNull();
+    const coxa = graficoMedidas(lista, "coxa");
+    expect(coxa.rotuloEixo).toBe("Coxa (mm)");
+    expect(coxa.pontos.map((p) => p.y)).toEqual([16, 15]);
+    expect(graficoMedidas(lista, "cintura").pontos).toHaveLength(1);
   });
 });

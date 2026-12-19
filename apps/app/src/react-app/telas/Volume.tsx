@@ -1,17 +1,22 @@
+import type { Musculo } from "@carga/domain";
 import { useCallback, useEffect, useState } from "react";
-import type { RespostaVolume } from "../../worker/api/tipos";
+import type { RespostaHistoricoVolume, RespostaVolume } from "../../worker/api/tipos";
 import { pedir } from "../api";
 import { anotacaoVolume } from "../estado-deload";
 import {
   TEXTO_SEMANA_VAZIA,
   barraVolume,
+  graficoVolume,
   intervaloSemana,
   navegacaoSemana,
+  opcoesMusculo,
   semanaVazia,
   textoDiretasIndiretas,
   textoVolume,
+  volumeVisivel,
 } from "../estado-volume";
 import { BotaoVoltar } from "./BotaoVoltar";
+import { Grafico } from "./Grafico";
 import { IconeAvancar, IconeVoltar } from "./icones";
 
 /** Séries por músculo na semana (direta 1, indireta 0,5) contra o planejado do ciclo. */
@@ -31,6 +36,18 @@ export function Volume({ voltar }: { voltar: () => void }) {
   useEffect(() => {
     void carregar(semana);
   }, [carregar, semana]);
+
+  // O gráfico das últimas 12 semanas carrega uma vez e não segue as setas.
+  const [historico, setHistorico] = useState<RespostaHistoricoVolume | null>(null);
+  const [musculo, setMusculo] = useState<Musculo | null>(null);
+  useEffect(() => {
+    void pedir<RespostaHistoricoVolume>("GET", "/volume/historico?semanas=12").then((r) => {
+      if (r.ok) setHistorico(r.dados);
+    });
+  }, []);
+  const opcoes = historico ? opcoesMusculo(historico) : [];
+  const escolhido = opcoes.find((o) => o.musculo === musculo) ?? opcoes[0];
+  const pontosGrafico = historico && escolhido ? graficoVolume(historico, escolhido.musculo) : null;
 
   const nav = dados ? navegacaoSemana(dados.inicio, dados.inicioSemanaAtual) : null;
 
@@ -91,6 +108,31 @@ export function Volume({ voltar }: { voltar: () => void }) {
               );
             })}
           </ol>
+
+          {pontosGrafico && escolhido && (
+            <section aria-label="Últimas 12 semanas">
+              <h2 className="titulo-secao">Últimas 12 semanas</h2>
+              <select
+                className="escolha-grafico"
+                aria-label="Músculo do gráfico"
+                value={escolhido.musculo}
+                onChange={(ev) => setMusculo(ev.target.value as Musculo)}
+              >
+                {opcoes.map((o) => (
+                  <option key={o.musculo} value={o.musculo}>
+                    {o.nome}
+                  </option>
+                ))}
+              </select>
+              <Grafico
+                key={escolhido.musculo}
+                modo="barras"
+                pontos={pontosGrafico}
+                rotuloEixo="Séries feitas por semana; a linha fina é o planejado"
+                visivel={volumeVisivel(pontosGrafico)}
+              />
+            </section>
+          )}
         </>
       )}
     </main>

@@ -293,3 +293,28 @@ export interface RespostaVolume {
   /** Na ordem de MUSCULOS. */
   musculos: VolumeMusculoResposta[];
 }
+
+export interface VolumeSemanaMusculo {
+  musculo: Musculo;
+  nome: string;
+  feito: VolumeResposta;
+  /** Do ciclo atual (reduzido na semana de deload); null nas semanas anteriores ao início do ciclo. */
+  planejado: VolumeResposta | null;
+}
+
+export interface VolumeSemana {
+  /** Segunda-feira. */
+  inicio: string;
+  /** Domingo. */
+  fim: string;
+  deload: boolean;
+  /** É a semana de hoje. */
+  emAndamento: boolean;
+  /** Na ordem de MUSCULOS. */
+  musculos: VolumeSemanaMusculo[];
+}
+
+export interface RespostaHistoricoVolume {
+  /** Da mais antiga para a semana atual. */
+  semanas: VolumeSemana[];
+}

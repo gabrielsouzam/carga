@@ -9,6 +9,7 @@ import {
   lembreteMedidas,
   ordenarMedidas,
   somaDobras,
+  somaDobrasEmTodas,
   validarAvaliacao,
 } from "./medidas";
 
@@ -195,5 +196,50 @@ describe("lembreteMedidas", () => {
     expect(lembreteMedidas("2026-11-08", HOJE)).toBeNull(); // 41 dias
     expect(lembreteMedidas("2026-11-07", HOJE)).toBe("Hora de refazer as medidas"); // 42 dias
     expect(lembreteMedidas("2026-06-01", HOJE)).toBe("Hora de refazer as medidas");
+  });
+});
+
+describe("somaDobrasEmTodas", () => {
+  const av = (data: string, medidas: [string, number][]): Avaliacao => ({
+    data,
+    pesoKg: null,
+    medidas: medidas.map(([ponto, valor]) => ({ ponto: ponto as Avaliacao["medidas"][number]["ponto"], valor })),
+  });
+
+  it("soma só as dobras presentes em todas as avaliações, em ordem de data", () => {
+    const r = somaDobrasEmTodas([
+      av("2026-12-01", [["triceps", 12], ["abdominal", 20], ["coxa", 15], ["peitoral", 10], ["cintura", 84]]),
+      av("2026-10-01", [["triceps", 14], ["abdominal", 22], ["coxa", 16]]),
+      av("2026-11-01", [["triceps", 13], ["abdominal", 21], ["coxa", 15.5], ["suprailiaca", 9]]),
+    ]);
+    expect(r).toEqual({
+      pontos: ["triceps", "abdominal", "coxa"],
+      serie: [
+        { data: "2026-10-01", soma: 52 },
+        { data: "2026-11-01", soma: 49.5 },
+        { data: "2026-12-01", soma: 47 },
+      ],
+    });
+  });
+
+  it("circunferências não entram na soma, mesmo presentes em todas", () => {
+    const r = somaDobrasEmTodas([av("2026-10-01", [["triceps", 10], ["cintura", 80]]), av("2026-11-01", [["triceps", 11], ["cintura", 81]])]);
+    expect(r?.pontos).toEqual(["triceps"]);
+    expect(r?.serie.map((s) => s.soma)).toEqual([10, 11]);
+  });
+
+  it("sem dobra comum a todas, devolve null", () => {
+    expect(
+      somaDobrasEmTodas([
+        av("2026-10-01", [["triceps", 10]]),
+        av("2026-11-01", [["triceps", 11], ["coxa", 15]]),
+        av("2026-12-01", [["coxa", 14]]),
+      ]),
+    ).toBeNull();
+  });
+
+  it("com menos de 2 avaliações, devolve null", () => {
+    expect(somaDobrasEmTodas([av("2026-10-01", [["triceps", 10]])])).toBeNull();
+    expect(somaDobrasEmTodas([])).toBeNull();
   });
 });

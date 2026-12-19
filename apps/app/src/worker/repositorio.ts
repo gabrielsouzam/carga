@@ -457,6 +457,7 @@ export function criarRepositorio(d1: D1Database): Repositorio {
       return db
         .select({
           sessaoId: serie.sessaoId,
+          data: sessao.data,
           itemId: serie.itemId,
           exercicioId: serie.exercicioId,
           numero: serie.numero,

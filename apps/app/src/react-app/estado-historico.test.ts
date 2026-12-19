@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   chipsHistorico,
   filtrarHistorico,
+  exercicioDoGrafico,
   filtroInicial,
+  graficoCarga,
   linhasHistorico,
   mostrarVariacao,
   nomeDoItem,
@@ -85,5 +87,99 @@ describe("textos de cada sessão", () => {
       ["1 · Esq.", "corpo"],
       ["1 · Dir.", "corpo"],
     ]);
+  });
+});
+
+describe("gráfico de carga", () => {
+  // A API manda da mais recente para a mais antiga, com a aberta no topo.
+  const entradas = [
+    entradaTela({ sessaoId: 6, data: "2026-12-16", exercicioId: 10, carga: 65, series: [feita(1, 65, 8, 2)], emAndamento: true }),
+    entradaTela({ sessaoId: 5, data: "2026-12-14", exercicioId: 11, carga: 100, series: [feita(1, 100, 10, 2)] }),
+    entradaTela({ sessaoId: 4, data: "2026-12-07", exercicioId: 10, carga: 40, series: [feita(1, 40, 10, 3)], deload: true }),
+    entradaTela({ sessaoId: 3, data: "2026-11-30", exercicioId: 10, carga: 62.5, series: [feita(1, 62.5, 10, 2)] }),
+    entradaTela({ sessaoId: 1, data: "2026-11-16", exercicioId: 10, carga: 60, series: [feita(1, 60, 10, 2)] }),
+  ];
+
+  it("uma variação só, da mais antiga para a mais recente, sem a sessão em andamento", () => {
+    const g = graficoCarga(entradas, 10);
+    expect(g.pontos.map((p) => [p.x, p.y])).toEqual([
+      ["2026-11-16", 60],
+      ["2026-11-30", 62.5],
+      ["2026-12-07", 40],
+    ]);
+    expect(g.rotuloEixo).toBe("Carga (kg)");
+    expect(g.pontos[1]!.texto).toBe("30/11 · 62,5 kg");
+  });
+
+  it("deload vazado, fora da linha e marcado no texto", () => {
+    const g = graficoCarga(entradas, 10);
+    expect(g.pontos.map((p) => p.vazado)).toEqual([false, false, true]);
+    expect(g.pontos[2]!.texto).toBe("07/12 · 40 kg · deload");
+  });
+
+  it("assistida mostra a assistência, com o rótulo de menor é melhor", () => {
+    const g = graficoCarga(
+      [
+        entradaTela({ sessaoId: 2, data: "2026-12-14", tipoCarga: "assistida", carga: 20, series: [feita(1, 15, 8, 2), feita(2, 20, 8, 2)] }),
+        entradaTela({ sessaoId: 1, data: "2026-12-07", tipoCarga: "assistida", carga: 25, series: [feita(1, 25, 8, 2)] }),
+      ],
+      10,
+    );
+    expect(g.rotuloEixo).toBe("Assistência (kg), menor é melhor");
+    expect(g.pontos.map((p) => p.y)).toEqual([25, 20]);
+    expect(g.pontos[1]!.texto).toBe("14/12 · assist. 20 kg");
+  });
+
+  it("por lado: um ponto por sessão, sem linha por lado", () => {
+    const g = graficoCarga(
+      [
+        entradaTela({
+          sessaoId: 2,
+          data: "2026-12-14",
+          carga: 10,
+          series: [feita(1, 10, 10, 2, "E"), feita(1, 12, 10, 2, "D")],
+        }),
+        entradaTela({ sessaoId: 1, data: "2026-12-07", carga: 8, series: [feita(1, 8, 10, 2, "E"), feita(1, 8, 10, 2, "D")] }),
+      ],
+      10,
+    );
+    expect(g.pontos).toHaveLength(2);
+    expect(g.pontos.map((p) => p.y)).toEqual([8, 10]);
+  });
+
+  it("corporal sem peso extra mostra a menor repetição da sessão", () => {
+    const g = graficoCarga(
+      [
+        entradaTela({ sessaoId: 2, data: "2026-12-14", tipoCarga: "corporal", carga: 0, series: [feita(1, 0, 15, 2), feita(2, 0, 12, 1)] }),
+        entradaTela({ sessaoId: 1, data: "2026-12-07", tipoCarga: "corporal", carga: 0, series: [feita(1, 0, 12, 2), feita(2, 0, 10, 1)] }),
+      ],
+      10,
+    );
+    expect(g.rotuloEixo).toBe("Repetições (menor série)");
+    expect(g.pontos.map((p) => p.y)).toEqual([10, 12]);
+    expect(g.pontos[1]!.texto).toBe("14/12 · 12 reps");
+  });
+
+  it("corporal com peso extra em alguma sessão mostra o peso extra", () => {
+    const g = graficoCarga(
+      [
+        entradaTela({ sessaoId: 2, data: "2026-12-14", tipoCarga: "corporal", carga: 5, series: [feita(1, 5, 10, 2)] }),
+        entradaTela({ sessaoId: 1, data: "2026-12-07", tipoCarga: "corporal", carga: 0, series: [feita(1, 0, 15, 2)] }),
+      ],
+      10,
+    );
+    expect(g.rotuloEixo).toBe("Peso extra (kg)");
+    expect(g.pontos.map((p) => p.y)).toEqual([0, 5]);
+    expect(g.pontos.map((p) => p.texto)).toEqual(["07/12 · corpo", "14/12 · corpo + 5 kg"]);
+  });
+
+  it("variação nunca feita: sem pontos", () => {
+    expect(graficoCarga(entradas, 99).pontos).toEqual([]);
+  });
+
+  it("exercício do gráfico: a variação do filtro, ou a única do item", () => {
+    expect(exercicioDoGrafico(agachamento, 11)).toBe(11);
+    expect(exercicioDoGrafico(agachamento, "todas")).toBeNull();
+    expect(exercicioDoGrafico(supino, "todas")).toBe(supino.opcoes[0]!.exercicioId);
   });
 });

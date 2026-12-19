@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LinhaExercicioMusculo, LinhaSerieVolume } from "./linhas";
-import { lerSemana, mapaMusculos, montarVolume } from "./volume";
+import { lerSemana, lerSemanas, mapaMusculos, montarHistoricoVolume, montarVolume } from "./volume";
 
 // Sábado, 19/12/2026: a semana atual começa na segunda, 14/12.
 const HOJE = "2026-12-19";
@@ -44,6 +44,7 @@ const serie = (p: Partial<LinhaSerieVolume>): LinhaSerieVolume => ({
   exercicioId: SUPINO_MAQUINA,
   numero: 1,
   lado: null,
+  data: "2026-12-08",
   ...p,
 });
 
@@ -122,5 +123,82 @@ describe("montarVolume na semana de deload", () => {
     expect(de("triceps").planejado).toEqual({ diretas: 0, indiretas: 2, total: 1 });
     expect(de("deltoide_lateral").planejado.diretas).toBe(1);
     expect(de("peito").feito.diretas).toBe(1);
+  });
+});
+
+describe("lerSemanas", () => {
+  it("sem parâmetro, 12 semanas", () => {
+    expect(lerSemanas(undefined)).toEqual({ ok: true, semanas: 12 });
+  });
+
+  it("aceita de 1 a 26", () => {
+    expect(lerSemanas("1")).toEqual({ ok: true, semanas: 1 });
+    expect(lerSemanas("26")).toEqual({ ok: true, semanas: 26 });
+  });
+
+  it.each(["0", "27", "abc", "", "1.5", "-3", "012x"])("recusa %j", (s) => {
+    expect(lerSemanas(s)).toEqual({ ok: false, erro: "semanas deve ser um inteiro de 1 a 26." });
+  });
+});
+
+describe("montarHistoricoVolume", () => {
+  const base = {
+    hoje: HOJE,
+    semanas: 12,
+    // O ciclo começou na quarta, 02/12: a semana de 30/11 já tem planejado.
+    cicloInicio: "2026-12-02",
+    itensPlanejados: [{ itemId: 2, series: 3, exercicioId: SUPINO_BARRA }],
+    musculos,
+    deloads: new Set(["2026-12-07"]),
+  };
+  const r = montarHistoricoVolume({
+    ...base,
+    series: [
+      serie({ sessaoId: 1, data: "2026-11-24", numero: 1 }),
+      serie({ sessaoId: 1, data: "2026-11-24", numero: 2 }),
+      serie({ sessaoId: 2, data: "2026-12-08", numero: 1 }),
+      serie({ sessaoId: 3, data: "2026-12-19", numero: 1 }),
+      serie({ sessaoId: 3, data: "2026-12-19", numero: 2 }),
+      serie({ sessaoId: 3, data: "2026-12-19", numero: 3 }),
+    ],
+  });
+  const peito = (inicio: string) => r.semanas.find((s) => s.inicio === inicio)!.musculos.find((m) => m.musculo === "peito")!;
+
+  it("12 semanas em ordem, da mais antiga até a atual", () => {
+    expect(r.semanas).toHaveLength(12);
+    expect(r.semanas[0]!.inicio).toBe("2026-09-28");
+    expect(r.semanas.at(-1)!.inicio).toBe("2026-12-14");
+    for (let i = 1; i < r.semanas.length; i++) expect(r.semanas[i]!.inicio > r.semanas[i - 1]!.inicio).toBe(true);
+    expect(r.semanas.at(-1)!.fim).toBe("2026-12-20");
+  });
+
+  it("a semana atual fica em andamento e só ela", () => {
+    expect(r.semanas.filter((s) => s.emAndamento).map((s) => s.inicio)).toEqual(["2026-12-14"]);
+  });
+
+  it("feito por semana, pela data da sessão", () => {
+    expect(peito("2026-11-23").feito.total).toBe(2);
+    expect(peito("2026-12-07").feito.total).toBe(1);
+    expect(peito("2026-12-14").feito.total).toBe(3);
+    expect(peito("2026-11-30").feito.total).toBe(0);
+  });
+
+  it("semana de deload marcada, com o planejado reduzido", () => {
+    const s = r.semanas.find((x) => x.inicio === "2026-12-07")!;
+    expect(s.deload).toBe(true);
+    expect(peito("2026-12-07").planejado).toEqual({ diretas: 2, indiretas: 0, total: 2 });
+    expect(peito("2026-12-14").planejado).toEqual({ diretas: 3, indiretas: 0, total: 3 });
+    expect(r.semanas.filter((x) => x.deload)).toHaveLength(1);
+  });
+
+  it("planejado null antes da semana em que o ciclo começa", () => {
+    expect(peito("2026-11-23").planejado).toBeNull();
+    expect(peito("2026-11-30").planejado).not.toBeNull();
+  });
+
+  it("cada semana tem todos os músculos, na ordem de MUSCULOS", () => {
+    const ordem = r.semanas[0]!.musculos.map((m) => m.musculo);
+    expect(r.semanas.every((s) => s.musculos.map((m) => m.musculo).join() === ordem.join())).toBe(true);
+    expect(r.semanas[0]!.musculos[0]).toHaveProperty("nome");
   });
 });

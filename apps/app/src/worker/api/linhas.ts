@@ -112,6 +112,8 @@ export interface LinhaAtividade {
 /** Uma série para o volume: a vaga e o exercício feito de verdade. */
 export interface LinhaSerieVolume {
   sessaoId: number;
+  /** Data local da sessão: agrupa as séries por semana no histórico de volume. */
+  data: string;
   itemId: number;
   exercicioId: number;
   numero: number;

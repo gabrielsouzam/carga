@@ -1,6 +1,7 @@
-import { CATALOGO_PONTOS, PONTOS, type Ponto, type ValorMedida } from "@carga/domain";
+import { CATALOGO_PONTOS, PONTOS, type Ponto, type ValorMedida, somaDobrasEmTodas } from "@carga/domain";
 import type { AvaliacaoResposta } from "../worker/api/tipos";
 import { lerDecimal } from "./estado-atividade";
+import type { PontoGrafico } from "./estado-grafico";
 import { MESES, formatarNumero } from "./formatar";
 
 /*
@@ -143,4 +144,70 @@ export function corpoDoRascunho(
   }
   const observacao = r.observacao.trim();
   return { ok: true, corpo: { data: r.data, pesoKg: peso, observacao: observacao === "" ? null : observacao, medidas } };
+}
+
+/* Gráfico, acima da lista. */
+
+export type OpcaoGraficoMedidas = "peso" | "soma" | Ponto;
+
+/**
+ * Escolhas do gráfico: o peso e cada ponto com pelo menos 2 avaliações, e a soma das dobras se
+ * houver dobra medida em todas as avaliações. Na ordem: peso, soma e os pontos do catálogo.
+ */
+export function opcoesGraficoMedidas(avaliacoes: AvaliacaoResposta[]): { valor: OpcaoGraficoMedidas; rotulo: string }[] {
+  const opcoes: { valor: OpcaoGraficoMedidas; rotulo: string }[] = [];
+  if (avaliacoes.filter((a) => a.pesoKg !== null).length >= 2) opcoes.push({ valor: "peso", rotulo: "Peso" });
+  if (somaDobrasEmTodas(avaliacoes)) opcoes.push({ valor: "soma", rotulo: "Soma das dobras" });
+  for (const p of PONTOS) {
+    if (avaliacoes.filter((a) => a.medidas.some((m) => m.ponto === p)).length >= 2) {
+      opcoes.push({ valor: p, rotulo: CATALOGO_PONTOS[p].nome });
+    }
+  }
+  return opcoes;
+}
+
+function juntarNomes(nomes: string[]): string {
+  return nomes.length <= 1 ? (nomes[0] ?? "") : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}`;
+}
+
+/**
+ * Série do gráfico, da mais antiga para a mais recente. A soma das dobras usa só as dobras
+ * presentes em todas as avaliações (somaDobrasEmTodas) e a nota diz quantas e quais entraram.
+ */
+export function graficoMedidas(
+  avaliacoes: AvaliacaoResposta[],
+  opcao: OpcaoGraficoMedidas,
+): { rotuloEixo: string; pontos: PontoGrafico[]; nota: string | null } {
+  const ponto = (data: string, y: number, unidade: string): PontoGrafico => ({
+    x: data,
+    y,
+    texto: `${dataAvaliacao(data)} · ${formatarNumero(y)} ${unidade}`,
+  });
+  // A API manda da mais recente para a mais antiga.
+  const emOrdem = [...avaliacoes].reverse();
+  if (opcao === "soma") {
+    const soma = somaDobrasEmTodas(avaliacoes);
+    if (!soma) return { rotuloEixo: "Soma das dobras (mm)", pontos: [], nota: null };
+    const n = soma.pontos.length;
+    const nomes = juntarNomes(soma.pontos.map((p) => CATALOGO_PONTOS[p].nome));
+    return {
+      rotuloEixo: "Soma das dobras (mm)",
+      pontos: soma.serie.map((s) => ponto(s.data, s.soma, "mm")),
+      nota: `Soma de ${n} ${n === 1 ? "dobra presente" : "dobras presentes"} em todas as avaliações: ${nomes}.`,
+    };
+  }
+  if (opcao === "peso") {
+    return {
+      rotuloEixo: "Peso (kg)",
+      pontos: emOrdem.filter((a) => a.pesoKg !== null).map((a) => ponto(a.data, a.pesoKg!, "kg")),
+      nota: null,
+    };
+  }
+  const info = CATALOGO_PONTOS[opcao];
+  const pontos: PontoGrafico[] = [];
+  for (const a of emOrdem) {
+    const m = a.medidas.find((x) => x.ponto === opcao);
+    if (m) pontos.push(ponto(a.data, m.valor, info.unidade));
+  }
+  return { rotuloEixo: `${info.nome} (${info.unidade})`, pontos, nota: null };
 }

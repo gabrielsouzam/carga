@@ -1,8 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AvaliacaoResposta, RespostaAvaliacoes } from "../../worker/api/tipos";
 import { pedir } from "../api";
-import { TEXTO_VAZIO_MEDIDAS, dataAvaliacao, linhaListaAvaliacao, linhasValores, textoSomaDobras } from "../estado-medidas";
+import { TEXTO_POUCOS_REGISTROS, graficoVisivel } from "../estado-grafico";
+import {
+  type OpcaoGraficoMedidas,
+  TEXTO_VAZIO_MEDIDAS,
+  dataAvaliacao,
+  graficoMedidas,
+  linhaListaAvaliacao,
+  linhasValores,
+  opcoesGraficoMedidas,
+  textoSomaDobras,
+} from "../estado-medidas";
 import { BotaoVoltar } from "./BotaoVoltar";
+import { Grafico } from "./Grafico";
 import { IconeAvancar } from "./icones";
 
 type Props = {
@@ -18,6 +29,7 @@ type Props = {
 export function Medidas({ voltar, editar, registrar }: Props) {
   const [lista, setLista] = useState<AvaliacaoResposta[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [escolha, setEscolha] = useState<OpcaoGraficoMedidas | null>(null);
 
   const carregar = useCallback(async () => {
     setErro(null);
@@ -32,6 +44,9 @@ export function Medidas({ voltar, editar, registrar }: Props) {
 
   const ultima = lista?.[0];
   const soma = ultima ? textoSomaDobras(ultima) : null;
+  const opcoes = lista ? opcoesGraficoMedidas(lista) : [];
+  const opcao = opcoes.find((o) => o.valor === escolha) ?? opcoes[0];
+  const grafico = lista && opcao ? graficoMedidas(lista, opcao.valor) : null;
 
   return (
     <main className="tela treino">
@@ -70,6 +85,35 @@ export function Medidas({ voltar, editar, registrar }: Props) {
                 </li>
               ))}
             </ul>
+          </section>
+
+          <section aria-label="Evolução">
+            <h2 className="titulo-secao">Evolução</h2>
+            {grafico && opcao ? (
+              <>
+                <select
+                  className="escolha-grafico"
+                  aria-label="Medida do gráfico"
+                  value={opcao.valor}
+                  onChange={(ev) => setEscolha(ev.target.value as OpcaoGraficoMedidas)}
+                >
+                  {opcoes.map((o) => (
+                    <option key={o.valor} value={o.valor}>
+                      {o.rotulo}
+                    </option>
+                  ))}
+                </select>
+                <Grafico
+                  key={opcao.valor}
+                  pontos={grafico.pontos}
+                  rotuloEixo={grafico.rotuloEixo}
+                  visivel={graficoVisivel(grafico.pontos)}
+                  nota={grafico.nota}
+                />
+              </>
+            ) : (
+              <p className="grafico-vazio">{TEXTO_POUCOS_REGISTROS}</p>
+            )}
           </section>
 
           <h2 className="titulo-secao">Avaliações</h2>

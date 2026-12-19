@@ -80,6 +80,7 @@ describe("rotas", () => {
       ["PATCH", "/api/atividades/1"],
       ["DELETE", "/api/atividades/1"],
       ["GET", "/api/volume"],
+      ["GET", "/api/volume/historico"],
       ["POST", "/api/deloads"],
       ["DELETE", "/api/deloads/2026-12-14"],
       ["GET", "/api/avaliacoes"],
@@ -256,7 +257,7 @@ describe("rotas", () => {
       finalizadasEntre,
       atividadesEntre: async () => [],
       deloads: async () => [],
-      seriesEntre: async () => [{ sessaoId: 9, itemId: 1, exercicioId: 10, numero: 1, lado: null }],
+      seriesEntre: async () => [{ sessaoId: 9, data: "2026-12-15", itemId: 1, exercicioId: 10, numero: 1, lado: null }],
       ultimaDataAvaliacao: async () => null,
       seriesFinalizadasEntre,
     });
@@ -487,7 +488,7 @@ describe("rotas", () => {
     });
 
     it("usa a semana de hoje sem parâmetro e monta feito e planejado", async () => {
-      const seriesEntre = vi.fn(async () => [{ sessaoId: 5, itemId: 1, exercicioId: 11, numero: 1, lado: null }]);
+      const seriesEntre = vi.fn(async () => [{ sessaoId: 5, data: "2026-12-15", itemId: 1, exercicioId: 11, numero: 1, lado: null }]);
       const itensPlanejadosDoCiclo = vi.fn(async () => [{ itemId: 1, series: 3, exercicioId: 10 }]);
       const musculosDosExercicios = vi.fn(async () => [
         { exercicioId: 10, musculo: "quadriceps" as const, papel: "direto" as const },
@@ -543,6 +544,77 @@ describe("rotas", () => {
       };
       expect(corpo.deload).toBe(true);
       expect(corpo.musculos.find((m) => m.musculo === "quadriceps")!.planejado.diretas).toBe(2);
+    });
+  });
+
+  describe("GET /api/volume/historico", () => {
+    const repoVolume = (u = USUARIO) => {
+      // Banco com séries de dois usuários: o repositório filtra por usuario_id.
+      const banco = [
+        { usuarioId: USUARIO, sessaoId: 5, data: "2026-12-15", itemId: 1, exercicioId: 10, numero: 1, lado: null },
+        { usuarioId: 99, sessaoId: 6, data: "2026-12-15", itemId: 1, exercicioId: 10, numero: 1, lado: null },
+        { usuarioId: 99, sessaoId: 6, data: "2026-12-15", itemId: 1, exercicioId: 10, numero: 2, lado: null },
+      ];
+      const seriesEntre = vi.fn(async (usuarioId: number, de: string, ate: string) =>
+        banco
+          .filter((s) => s.usuarioId === usuarioId && s.data >= de && s.data <= ate)
+          .map(({ usuarioId: _, ...s }) => s),
+      );
+      const deloads = vi.fn(async () => ["2026-12-07"]);
+      return {
+        seriesEntre,
+        deloads,
+        ...montar(
+          {
+            cicloAtual: async () => ciclo,
+            seriesEntre,
+            itensPlanejadosDoCiclo: async () => [{ itemId: 1, series: 3, exercicioId: 10 }],
+            musculosDosExercicios: async () => [{ exercicioId: 10, musculo: "quadriceps" as const, papel: "direto" as const }],
+            deloads,
+          },
+          u,
+        ),
+      };
+    };
+    type Corpo = {
+      semanas: { inicio: string; deload: boolean; emAndamento: boolean; musculos: { musculo: string; feito: { total: number }; planejado: { total: number } | null }[] }[];
+    };
+
+    it.each(["0", "27", "abc", ""])("responde 400 para semanas=%j", async (q) => {
+      const { pedir } = montar();
+      const r = await pedir(`/api/volume/historico?semanas=${q}`);
+      expect(r.status).toBe(400);
+      expect(await r.json()).toEqual({ erro: "semanas deve ser um inteiro de 1 a 26." });
+    });
+
+    it("responde 409 sem ciclo", async () => {
+      const { pedir } = montar({ cicloAtual: async () => null });
+      expect((await pedir("/api/volume/historico")).status).toBe(409);
+    });
+
+    it("sem parâmetro, 12 semanas até a atual, com deload e planejado null antes do ciclo", async () => {
+      const { pedir, seriesEntre, deloads } = repoVolume();
+      const r = await pedir("/api/volume/historico");
+      expect(r.status).toBe(200);
+      expect(seriesEntre).toHaveBeenCalledWith(USUARIO, "2026-09-28", "2026-12-20");
+      expect(deloads).toHaveBeenCalledWith(USUARIO);
+      const corpo = (await r.json()) as Corpo;
+      expect(corpo.semanas.map((s) => s.inicio)).toHaveLength(12);
+      const atual = corpo.semanas.at(-1)!;
+      expect(atual).toMatchObject({ inicio: "2026-12-14", emAndamento: true, deload: false });
+      expect(corpo.semanas.find((s) => s.inicio === "2026-12-07")!.deload).toBe(true);
+      // O ciclo começa em 14/12: as semanas anteriores não têm planejado.
+      expect(corpo.semanas.find((s) => s.inicio === "2026-12-07")!.musculos[0]!.planejado).toBeNull();
+      expect(atual.musculos.find((m) => m.musculo === "quadriceps")!.planejado).toEqual({ diretas: 3, indiretas: 0, total: 3 });
+    });
+
+    it("conta só as séries do usuário logado", async () => {
+      const quad = (c: Corpo) => c.semanas.at(-1)!.musculos.find((m) => m.musculo === "quadriceps")!.feito.total;
+      const meu = repoVolume(USUARIO);
+      expect(quad((await (await meu.pedir("/api/volume/historico?semanas=2")).json()) as Corpo)).toBe(1);
+      const outro = repoVolume(99);
+      expect(quad((await (await outro.pedir("/api/volume/historico?semanas=2")).json()) as Corpo)).toBe(2);
+      expect(outro.seriesEntre).toHaveBeenCalledWith(99, "2026-12-07", "2026-12-20");
     });
   });
 

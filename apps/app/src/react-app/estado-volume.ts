@@ -1,5 +1,6 @@
-import { somarDias } from "@carga/domain";
-import type { RespostaVolume, VolumeResposta } from "../worker/api/tipos";
+import { type Musculo, somarDias } from "@carga/domain";
+import type { RespostaHistoricoVolume, RespostaVolume, VolumeResposta } from "../worker/api/tipos";
+import { type PontoGrafico, dataEixo } from "./estado-grafico";
 import { MESES, formatarNumero } from "./formatar";
 
 /*
@@ -54,4 +55,40 @@ export function navegacaoSemana(inicio: string, inicioSemanaAtual: string): { an
 /** Nenhuma série registrada na semana, direta ou indireta. */
 export function semanaVazia(r: Pick<RespostaVolume, "musculos">): boolean {
   return r.musculos.every((m) => m.feito.diretas === 0 && m.feito.indiretas === 0);
+}
+
+/* Gráfico das últimas semanas, abaixo da tabela. */
+
+/** Os músculos para a escolha do gráfico, na ordem de MUSCULOS; o primeiro é o padrão. */
+export function opcoesMusculo(r: RespostaHistoricoVolume): { musculo: Musculo; nome: string }[] {
+  return (r.semanas[0]?.musculos ?? []).map(({ musculo, nome }) => ({ musculo, nome }));
+}
+
+const series = (n: number) => (n === 1 ? "série" : "séries");
+
+/**
+ * Uma barra por semana com o total feito e o planejado como linha fina (null antes do ciclo).
+ * A semana de deload é vazada; a atual fica marcada como em andamento no texto.
+ */
+export function graficoVolume(r: RespostaHistoricoVolume, musculo: Musculo): PontoGrafico[] {
+  return r.semanas.map((s) => {
+    const m = s.musculos.find((x) => x.musculo === musculo)!;
+    const feito = formatarNumero(m.feito.total);
+    const quanto = m.planejado
+      ? `${feito} de ${formatarNumero(m.planejado.total)} ${series(m.planejado.total)}`
+      : `${feito} ${series(m.feito.total)}`;
+    const marca = s.deload ? " · deload" : s.emAndamento ? " · em andamento" : "";
+    return {
+      x: s.inicio,
+      y: m.feito.total,
+      extra: m.planejado?.total ?? null,
+      vazado: s.deload,
+      texto: `${dataEixo(s.inicio)} · ${quanto}${marca}`,
+    };
+  });
+}
+
+/** O gráfico aparece com pelo menos 2 semanas com séries feitas daquele músculo. */
+export function volumeVisivel(pontos: PontoGrafico[]): boolean {
+  return pontos.filter((p) => p.y > 0).length >= 2;
 }

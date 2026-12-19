@@ -3,18 +3,23 @@ import type { EntradaHistorico, ItemDoTreino, RespostaHistorico } from "../../wo
 import { pedir } from "../api";
 import {
   type Filtro,
+  TEXTO_ESCOLHA_VARIACAO,
   TEXTO_VAZIO,
   chipsHistorico,
+  exercicioDoGrafico,
   filtrarHistorico,
   filtroInicial,
+  graficoCarga,
   linhasHistorico,
   mostrarVariacao,
   nomeDoItem,
   seloHistorico,
   textoData,
 } from "../estado-historico";
+import { graficoVisivel } from "../estado-grafico";
 import { rotuloCarga } from "../estado-registro";
 import { BotaoVoltar } from "./BotaoVoltar";
+import { Grafico } from "./Grafico";
 import { IconeDescer, IconeSubir } from "./icones";
 
 type Props = {
@@ -45,6 +50,8 @@ export function Historico({ item, exercicioId, voltar }: Props) {
   const chips = chipsHistorico(item);
   const lista = entradas && filtrarHistorico(entradas, filtro);
   const comVariacao = mostrarVariacao(item, filtro);
+  const exercicioGrafico = exercicioDoGrafico(item, filtro);
+  const grafico = entradas && exercicioGrafico !== null ? graficoCarga(entradas, exercicioGrafico) : null;
 
   return (
     <main className="tela historico">
@@ -76,47 +83,59 @@ export function Historico({ item, exercicioId, voltar }: Props) {
       ) : lista.length === 0 ? (
         <p className="historico-estado historico-vazio">{TEXTO_VAZIO}</p>
       ) : (
-        <ol className="lista-historico">
-          {lista.map((e) => {
-            const selo = seloHistorico(e);
-            return (
-              <li key={`${e.sessaoId}:${e.exercicioId}`} className={e.subiu ? "subiu" : undefined}>
-                <div className="historico-cabecalho">
-                  <span className="historico-data">{textoData(e)}</span>
-                  {comVariacao && <span className="secundario">{e.nomeCurto}</span>}
-                </div>
-                {selo && (
-                  <p className={`selo${selo.direcao ? "" : " andamento"}`}>
-                    {selo.direcao === "subir" && <IconeSubir tamanho={14} />}
-                    {selo.direcao === "descer" && <IconeDescer tamanho={14} />}
-                    {selo.texto}
-                  </p>
-                )}
-                <table className="tabela-historico">
-                  <thead>
-                    <tr>
-                      <th scope="col">Série</th>
-                      <th scope="col">{rotuloCarga(e.tipoCarga)}</th>
-                      <th scope="col">Reps</th>
-                      <th scope="col">RIR</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {linhasHistorico(e).map((l) => (
-                      <tr key={l.chave}>
-                        <th scope="row">{l.rotulo}</th>
-                        <td>{l.carga}</td>
-                        <td>{l.reps}</td>
-                        <td>{l.rir}</td>
+        <>
+          {grafico ? (
+            <Grafico
+              key={exercicioGrafico}
+              pontos={grafico.pontos}
+              rotuloEixo={grafico.rotuloEixo}
+              visivel={graficoVisivel(grafico.pontos)}
+            />
+          ) : (
+            <p className="grafico-vazio grafico">{TEXTO_ESCOLHA_VARIACAO}</p>
+          )}
+          <ol className="lista-historico">
+            {lista.map((e) => {
+              const selo = seloHistorico(e);
+              return (
+                <li key={`${e.sessaoId}:${e.exercicioId}`} className={e.subiu ? "subiu" : undefined}>
+                  <div className="historico-cabecalho">
+                    <span className="historico-data">{textoData(e)}</span>
+                    {comVariacao && <span className="secundario">{e.nomeCurto}</span>}
+                  </div>
+                  {selo && (
+                    <p className={`selo${selo.direcao ? "" : " andamento"}`}>
+                      {selo.direcao === "subir" && <IconeSubir tamanho={14} />}
+                      {selo.direcao === "descer" && <IconeDescer tamanho={14} />}
+                      {selo.texto}
+                    </p>
+                  )}
+                  <table className="tabela-historico">
+                    <thead>
+                      <tr>
+                        <th scope="col">Série</th>
+                        <th scope="col">{rotuloCarga(e.tipoCarga)}</th>
+                        <th scope="col">Reps</th>
+                        <th scope="col">RIR</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {e.observacao && <p className="historico-observacao">{e.observacao}</p>}
-              </li>
-            );
-          })}
-        </ol>
+                    </thead>
+                    <tbody>
+                      {linhasHistorico(e).map((l) => (
+                        <tr key={l.chave}>
+                          <th scope="row">{l.rotulo}</th>
+                          <td>{l.carga}</td>
+                          <td>{l.reps}</td>
+                          <td>{l.rir}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {e.observacao && <p className="historico-observacao">{e.observacao}</p>}
+                </li>
+              );
+            })}
+          </ol>
+        </>
       )}
     </main>
   );

@@ -188,6 +188,26 @@ export function compararAvaliacoes(atual: Avaliacao, anterior: Avaliacao | null)
   return { somaDobras: somaDobrasComuns, diferencas, diferencaPeso };
 }
 
+/**
+ * Soma das dobras para o gráfico: usa só as dobras medidas em todas as avaliações, pelo mesmo
+ * motivo da comparação (somar conjuntos diferentes dá subida ou queda falsa). A série vem em
+ * ordem de data. null com menos de 2 avaliações ou sem dobra comum a todas.
+ */
+export function somaDobrasEmTodas(avaliacoes: Avaliacao[]): { pontos: Ponto[]; serie: { data: string; soma: number }[] } | null {
+  if (avaliacoes.length < 2) return null;
+  const pontos = PONTOS.filter(
+    (p) => ehDobra(p) && avaliacoes.every((a) => a.medidas.some((m) => m.ponto === p)),
+  );
+  if (pontos.length === 0) return null;
+  const serie = [...avaliacoes]
+    .sort((x, y) => (x.data < y.data ? -1 : x.data > y.data ? 1 : 0))
+    .map((a) => ({
+      data: a.data,
+      soma: umaCasaArred(pontos.reduce((s, p) => s + a.medidas.find((m) => m.ponto === p)!.valor, 0)),
+    }));
+  return { pontos, serie };
+}
+
 /** Lembrete a partir de 6 semanas desde a última avaliação. Sem nenhuma, não há lembrete. */
 export function lembreteMedidas(ultimaData: string | null, hoje: string): string | null {
   if (ultimaData === null) return null;
