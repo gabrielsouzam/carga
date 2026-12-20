@@ -21,6 +21,7 @@ import { BotaoVoltar } from "./BotaoVoltar";
 import { Historico } from "./Historico";
 import { IconeCheck, IconeDescer, IconeSubir } from "./icones";
 import { Registro } from "./Registro";
+import { Esqueleto } from "./Esqueleto";
 
 type Props = { treinoId: number; voltar: () => void };
 
@@ -71,7 +72,7 @@ export function Treino({ treinoId, voltar }: Props) {
   if (!treino) {
     return (
       <main className="tela">
-        <p className="secundario">Carregando…</p>
+        <Esqueleto titulo linhas={6} />
       </main>
     );
   }

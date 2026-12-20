@@ -13,6 +13,7 @@ import { PASSOS_SEGUNDOS, formatarMinSeg, graficoVisivel } from "../estado-grafi
 import { BotaoVoltar } from "./BotaoVoltar";
 import { Grafico } from "./Grafico";
 import { IconeAvancar } from "./icones";
+import { Esqueleto } from "./Esqueleto";
 
 type Props = {
   voltar: () => void;
@@ -60,7 +61,7 @@ export function Atividades({ voltar, editar, registrar }: Props) {
           </button>
         </div>
       ) : !lista ? (
-        <p className="secundario historico-estado">Carregando…</p>
+        <Esqueleto linhas={5} />
       ) : (
         <>
           <section aria-label="Ritmo da corrida">

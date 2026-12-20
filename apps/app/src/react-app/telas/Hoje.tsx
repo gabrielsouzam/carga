@@ -23,6 +23,7 @@ import { estadoHoje } from "../estado-hoje";
 import { DIAS, DIAS_CURTOS, dataPorExtenso, formatarCarga, rotuloCurtoTreino, rotuloDiaSessao, textoSeries } from "../formatar";
 import { FolhaTreinos } from "./FolhaTreinos";
 import { IconeCheck, IconeDescer, IconeInfo, IconeSubir } from "./icones";
+import { Esqueleto } from "./Esqueleto";
 
 type Props = {
   abrirTreino: (treinoId: number) => void;
@@ -92,7 +93,7 @@ export function Hoje({
   if (!dados || !estado) {
     return (
       <main className="tela">
-        <p className="secundario">Carregando…</p>
+        <Esqueleto titulo linhas={4} />
       </main>
     );
   }
@@ -339,7 +340,7 @@ function DiaDeAtividade(p: {
 }
 
 function ListaExercicios({ treino }: { treino: RespostaTreino | null | undefined }) {
-  if (!treino) return <p className="secundario lista-carregando">Carregando exercícios…</p>;
+  if (!treino) return <Esqueleto linhas={5} />;
   const registradas = treino.sessaoAberta?.series ?? [];
   return (
     <ol className="lista-exercicios" aria-label="Exercícios">

@@ -21,6 +21,7 @@ import { rotuloCarga } from "../estado-registro";
 import { BotaoVoltar } from "./BotaoVoltar";
 import { Grafico } from "./Grafico";
 import { IconeDescer, IconeSubir } from "./icones";
+import { Esqueleto } from "./Esqueleto";
 
 type Props = {
   item: ItemDoTreino;
@@ -79,7 +80,7 @@ export function Historico({ item, exercicioId, voltar }: Props) {
           </button>
         </div>
       ) : !lista ? (
-        <p className="secundario historico-estado">Carregando…</p>
+        <Esqueleto linhas={5} />
       ) : lista.length === 0 ? (
         <p className="historico-estado historico-vazio">{TEXTO_VAZIO}</p>
       ) : (
