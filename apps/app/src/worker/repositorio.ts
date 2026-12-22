@@ -9,6 +9,7 @@ import type {
   LinhaAvaliacao,
   LinhaCandidata,
   LinhaCiclo,
+  LinhaExercicioCatalogo,
   LinhaExercicioMusculo,
   LinhaHistorico,
   LinhaItem,
@@ -80,6 +81,8 @@ export interface Repositorio {
   /** Itens do ciclo com a opção padrão de cada um. */
   itensPlanejadosDoCiclo(cicloId: number): Promise<LinhaItemPlanejado[]>;
   musculosDosExercicios(exercicioIds: number[]): Promise<LinhaExercicioMusculo[]>;
+  /** Todos os exercícios, em ordem de id, com os músculos diretos (para a troca por um do mesmo grupo). */
+  catalogo(): Promise<LinhaExercicioCatalogo[]>;
   /** Segundas-feiras das semanas de deload do usuário. */
   deloads(usuarioId: number): Promise<string[]>;
   /** Marca a semana. Lança o erro do índice deload_usuario_semana_unq se já estiver marcada. */
@@ -487,6 +490,32 @@ export function criarRepositorio(d1: D1Database): Repositorio {
         })
         .from(exercicioMusculo)
         .where(inArray(exercicioMusculo.exercicioId, exercicioIds));
+    },
+
+    async catalogo() {
+      const linhas = await db
+        .select({
+          exercicioId: exercicio.id,
+          nome: exercicio.nome,
+          nomeCurto: exercicio.nomeCurto,
+          tipoCarga: exercicio.tipoCarga,
+          porLado: exercicio.porLado,
+          incremento: exercicio.incremento,
+          musculo: exercicioMusculo.musculo,
+        })
+        .from(exercicio)
+        .leftJoin(
+          exercicioMusculo,
+          and(eq(exercicioMusculo.exercicioId, exercicio.id), eq(exercicioMusculo.papel, "direto")),
+        )
+        .orderBy(asc(exercicio.id));
+      const porId = new Map<number, LinhaExercicioCatalogo>();
+      for (const { musculo, ...e } of linhas) {
+        const atual = porId.get(e.exercicioId) ?? { ...e, direto: [] };
+        if (musculo) atual.direto.push(musculo);
+        porId.set(e.exercicioId, atual);
+      }
+      return [...porId.values()];
     },
 
     async deloads(usuarioId) {

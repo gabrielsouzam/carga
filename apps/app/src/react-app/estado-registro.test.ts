@@ -105,31 +105,47 @@ describe("linhas e série ativa", () => {
   });
 });
 
-describe("herança ao confirmar", () => {
-  it("preenche só os campos vazios das próximas séries do mesmo lado", () => {
-    const linhas = linhasRegistro(itemBulgaro, opcaoTela({ exercicioId: 30, porLado: true }), [], {
-      [chaveLinha(3, 30, 2, "E")]: { carga: 14, reps: null, rir: null },
+describe("pré-preenchimento pela série anterior", () => {
+  it("a série seguinte mostra a série feita nesta sessão, não a da última sessão", () => {
+    const linhas = linhasRegistro(item, supino, [gravada({ numero: 1, carga: 62.5, reps: 7, rir: 1 })], {});
+    expect(linhas[1]!.valores).toEqual({ carga: 62.5, reps: 7, rir: 1 });
+    expect(linhas[2]!.valores).toEqual({ carga: 62.5, reps: 7, rir: 1 });
+  });
+
+  it("vem sempre da última série feita, não da primeira", () => {
+    const series = [gravada({ numero: 1, carga: 60, reps: 10, rir: 2 }), gravada({ numero: 2, carga: 60, reps: 8, rir: 1 })];
+    const linhas = linhasRegistro(item, primeiraVez, series, {});
+    expect(linhas[2]!.valores).toEqual({ carga: 60, reps: 8, rir: 1 });
+  });
+
+  it("por lado: cada lado vem da série anterior do mesmo lado", () => {
+    const series = [
+      gravada({ itemId: 3, exercicioId: 30, numero: 1, lado: "E", carga: 12, reps: 11, rir: 1 }),
+      gravada({ itemId: 3, exercicioId: 30, numero: 1, lado: "D", carga: 14, reps: 9, rir: 0 }),
+    ];
+    const linhas = linhasRegistro(itemBulgaro, bulgaro, series, {});
+    expect(linhas[2]!.valores).toEqual({ carga: 12, reps: 11, rir: 1 }); // 2 · Esq.
+    expect(linhas[3]!.valores).toEqual({ carga: 14, reps: 9, rir: 0 }); // 2 · Dir.
+  });
+
+  it("série de outra variação não serve de anterior", () => {
+    const linhas = linhasRegistro(item, supino, [gravada({ exercicioId: 11, numero: 1, carga: 30 })], {});
+    expect(linhas[1]!.valores).toEqual({ carga: 60, reps: 9, rir: 1 });
+  });
+
+  it("o rascunho digitado numa série seguinte vence", () => {
+    const chave3 = chaveLinha(1, 10, 3, null);
+    const linhas = linhasRegistro(item, supino, [gravada({ numero: 2, carga: 60, reps: 8, rir: 1 })], {
+      [chave3]: { carga: 55, reps: 12, rir: 2 },
     });
-    const confirmada = linhas[0]!; // 1 · Esq.
-    const novos = aposConfirmar(linhas, confirmada, { carga: 12, reps: 10, rir: 1 }, {});
-    expect(novos[chaveLinha(3, 30, 2, "E")]).toEqual({ carga: 14, reps: 10, rir: 1 });
-    // O outro lado não herda.
-    expect(novos[chaveLinha(3, 30, 1, "D")]).toBeUndefined();
-    expect(novos[chaveLinha(3, 30, 2, "D")]).toBeUndefined();
+    expect(linhas[2]!.valores).toEqual({ carga: 55, reps: 12, rir: 2 });
   });
 
-  it("não sobrescreve o pré-preenchido e tira o rascunho da confirmada", () => {
+  it("ao confirmar, só o rascunho da confirmada sai", () => {
     const chave1 = chaveLinha(1, 10, 1, null);
-    const linhas = linhasRegistro(item, supino, [], { [chave1]: { carga: 65, reps: 8, rir: 1 } });
-    const novos = aposConfirmar(linhas, linhas[0]!, { carga: 65, reps: 8, rir: 1 }, { [chave1]: { carga: 65, reps: 8, rir: 1 } });
-    expect(novos).toEqual({});
-  });
-
-  it("primeira vez: as séries seguintes herdam tudo", () => {
-    const linhas = linhasRegistro(item, primeiraVez, [], {});
-    const novos = aposConfirmar(linhas, linhas[0]!, { carga: 40, reps: 8, rir: 2 }, {});
-    expect(novos[chaveLinha(1, 10, 2, null)]).toEqual({ carga: 40, reps: 8, rir: 2 });
-    expect(novos[chaveLinha(1, 10, 3, null)]).toEqual({ carga: 40, reps: 8, rir: 2 });
+    const chave3 = chaveLinha(1, 10, 3, null);
+    const rascunho = { carga: 65, reps: 8, rir: 1 };
+    expect(aposConfirmar({ chave: chave1 }, { [chave1]: rascunho, [chave3]: rascunho })).toEqual({ [chave3]: rascunho });
   });
 });
 

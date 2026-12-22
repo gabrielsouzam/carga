@@ -137,6 +137,11 @@ export interface ItemDoTreino {
     observacao: string | null;
   };
   opcoes: OpcaoDoItem[];
+  /**
+   * Exercícios do catálogo com músculo direto em comum com as opções, para a troca no
+   * Registro (padrao false). Cada um com a última sessão e a sugestão dele.
+   */
+  alternativas: OpcaoDoItem[];
 }
 
 export interface RespostaTreino {

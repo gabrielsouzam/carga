@@ -27,6 +27,7 @@ export const itemTela = (p: Partial<ItemDoTreino> = {}): ItemDoTreino => ({
     observacao: null,
   },
   opcoes: [opcaoTela()],
+  alternativas: [],
   ...p,
 });
 

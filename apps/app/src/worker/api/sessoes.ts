@@ -30,7 +30,8 @@ export function ehConflitoSessaoAberta(erro: unknown): boolean {
 
 /**
  * Séries planejadas que faltam na sessão. Um item é por lado conforme a variação
- * registrada nele; sem registro, conforme a opção padrão. Numa sessão de semana de deload,
+ * registrada nele (opção ou alternativa do mesmo grupo: passe as duas em `opcoes`); sem
+ * registro, conforme a opção padrão. Numa sessão de semana de deload,
  * conta a meta reduzida (metade das séries, arredondando para cima).
  */
 export function faltamNaSessao(itens: LinhaItem[], opcoes: LinhaOpcao[], series: LinhaSerie[], deload: boolean): number {

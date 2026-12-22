@@ -41,10 +41,11 @@ export const chaveLinha = (itemId: number, exercicioId: number, numero: number, 
 const arredondar = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Pré-preenchimento de uma vaga com a última sessão da variação: a carga é a nova carga
- * da sugestão, se houver, senão a da mesma série e lado; reps e RIR vêm da mesma série e
- * lado. Se a última sessão teve menos séries, usa a última daquele lado. Sem histórico,
- * tudo vazio.
+ * Pré-preenchimento de uma vaga com a última sessão da variação, usado enquanto nenhuma
+ * série anterior do mesmo lado foi feita nesta sessão (veja `linhasRegistro`): a carga é a
+ * nova carga da sugestão, se houver, senão a da mesma série e lado; reps e RIR vêm da
+ * mesma série e lado. Se a última sessão teve menos séries, usa a última daquele lado.
+ * Sem histórico, tudo vazio.
  */
 export function preencher(op: OpcaoDoItem, numero: number, lado: Lado | null): Valores {
   const doLado = (op.ultima?.series ?? []).filter((s) => s.lado === lado);
@@ -53,7 +54,12 @@ export function preencher(op: OpcaoDoItem, numero: number, lado: Lado | null): V
   return { carga: op.sugestao ? op.sugestao.novaCarga : base.carga, reps: base.reps, rir: base.rir };
 }
 
-/** Uma linha por série, ou por série e lado (E antes de D), com o que cada uma mostra. */
+/**
+ * Uma linha por série, ou por série e lado (E antes de D), com o que cada uma mostra. Uma
+ * vaga sem rascunho e sem registro mostra os valores da série feita nesta sessão logo
+ * antes dela (o maior número menor, do mesmo lado); sem nenhuma, o pré-preenchimento da
+ * última sessão.
+ */
 export function linhasRegistro(
   item: ItemDoTreino,
   op: OpcaoDoItem,
@@ -69,8 +75,15 @@ export function linhasRegistro(
         seriesSessao.find(
           (s) => s.itemId === item.id && s.exercicioId === op.exercicioId && s.numero === numero && s.lado === lado,
         ) ?? null;
+      const anterior = seriesSessao
+        .filter(
+          (s) =>
+            s.itemId === item.id && s.exercicioId === op.exercicioId && s.lado === lado && s.numero < numero,
+        )
+        .sort((a, b) => b.numero - a.numero)[0];
+      const base = gravada ?? anterior;
       const valores =
-        rascunhos[chave] ?? (gravada ? { carga: gravada.carga, reps: gravada.reps, rir: gravada.rir } : preencher(op, numero, lado));
+        rascunhos[chave] ?? (base ? { carga: base.carga, reps: base.reps, rir: base.rir } : preencher(op, numero, lado));
       const ultima = op.ultima?.series.find((s) => s.numero === numero && s.lado === lado) ?? null;
       linhas.push({ chave, numero, lado, gravada, valores, ultima });
     }
@@ -87,20 +100,13 @@ export const completa = (v: Valores): v is { carga: number; reps: number; rir: n
   v.carga !== null && v.reps !== null && v.rir !== null;
 
 /**
- * Rascunhos depois de confirmar uma série: o rascunho dela sai (vale o gravado) e as
- * próximas séries sem registro do mesmo lado herdam os valores confirmados nos campos
- * que ainda estão vazios, sem sobrescrever o que já foi preenchido.
+ * Rascunhos depois de confirmar uma série: o rascunho dela sai (vale o gravado). As
+ * próximas séries não ganham rascunho: sem um digitado, `linhasRegistro` já as preenche
+ * com a última série feita.
  */
-export function aposConfirmar(linhas: Linha[], confirmada: Linha, valores: Valores, rascunhos: Rascunhos): Rascunhos {
-  const novos = { ...rascunhos };
-  delete novos[confirmada.chave];
-  for (const l of linhas) {
-    if (l.gravada || l.lado !== confirmada.lado || l.numero <= confirmada.numero) continue;
-    const v = l.valores;
-    if (completa(v)) continue;
-    novos[l.chave] = { carga: v.carga ?? valores.carga, reps: v.reps ?? valores.reps, rir: v.rir ?? valores.rir };
-  }
-  return novos;
+export function aposConfirmar(confirmada: Pick<Linha, "chave">, rascunhos: Rascunhos): Rascunhos {
+  const { [confirmada.chave]: _, ...resto } = rascunhos;
+  return resto;
 }
 
 export interface ContextoPasso {

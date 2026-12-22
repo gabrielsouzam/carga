@@ -15,6 +15,7 @@ import {
   textoMeta,
   textoSugestaoLista,
   textoUltima,
+  itemParaHistorico,
   variacaoDoItem,
 } from "../estado-treino";
 import { BotaoVoltar } from "./BotaoVoltar";
@@ -82,7 +83,13 @@ export function Treino({ treinoId, voltar }: Props) {
 
   const itemHistorico = historico && treino.itens.find((i) => i.id === historico.itemId);
   if (itemHistorico) {
-    return <Historico item={itemHistorico} exercicioId={historico.exercicioId} voltar={() => setHistorico(null)} />;
+    return (
+      <Historico
+        item={itemParaHistorico(itemHistorico, historico.exercicioId)}
+        exercicioId={historico.exercicioId}
+        voltar={() => setHistorico(null)}
+      />
+    );
   }
 
   if (sessao && indiceAberto >= 0) {

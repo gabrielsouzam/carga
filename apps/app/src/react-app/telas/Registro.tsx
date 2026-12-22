@@ -19,8 +19,9 @@ import {
   textoValor,
 } from "../estado-registro";
 import { rotuloDeload } from "../estado-deload";
-import { textoMeta, trocaBloqueada, variacaoDoItem } from "../estado-treino";
+import { chipsVariacao, textoMeta, trocaBloqueada, variacaoDoItem } from "../estado-treino";
 import { CampoNumero } from "./CampoNumero";
+import { FolhaAlternativas } from "./FolhaAlternativas";
 import { IconeAvancar, IconeCheck, IconeDescer, IconeSubir } from "./icones";
 import { BotaoVoltar } from "./BotaoVoltar";
 
@@ -54,6 +55,7 @@ export function Registro(p: Props) {
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [apagando, setApagando] = useState(false);
+  const [trocando, setTrocando] = useState(false);
   const linhaAtiva = useRef<HTMLButtonElement>(null);
 
   const series = treino.sessaoAberta?.series ?? [];
@@ -109,7 +111,7 @@ export function Registro(p: Props) {
     setOcupado(false);
     // Recusada: a linha continua como estava, com o que foi digitado.
     if (!r.ok) return setErro(r.erro);
-    p.setRascunhos(aposConfirmar(linhas, l, v, p.rascunhos));
+    p.setRascunhos(aposConfirmar(l, p.rascunhos));
     p.aoGravar(r.dados);
     selecionar(null);
     void p.recarregar();
@@ -150,10 +152,10 @@ export function Registro(p: Props) {
           {item.meta.observacao && <p className="observacao">{item.meta.observacao}</p>}
         </header>
 
-        {item.opcoes.length > 1 && (
+        {(item.opcoes.length > 1 || item.alternativas.length > 0) && (
           <div className="variacoes-bloco">
             <div className="variacoes" role="group" aria-label="Variação">
-              {item.opcoes.map((o) => {
+              {chipsVariacao(item, op).map((o) => {
                 const ativo = o.exercicioId === op.exercicioId;
                 return (
                   <button
@@ -169,9 +171,26 @@ export function Registro(p: Props) {
                   </button>
                 );
               })}
+              {item.alternativas.length > 0 && (
+                <button disabled={bloqueada} onClick={() => setTrocando(true)}>
+                  Trocar
+                </button>
+              )}
             </div>
             {bloqueada && <p className="nota-curta">Já há séries com outra variação. Apague-as para trocar.</p>}
           </div>
+        )}
+        {trocando && (
+          <FolhaAlternativas
+            exercicios={[...item.opcoes, ...item.alternativas]}
+            atual={op.exercicioId}
+            escolher={(id) => {
+              p.escolher(id);
+              selecionar(null);
+              setTrocando(false);
+            }}
+            fechar={() => setTrocando(false)}
+          />
         )}
 
         {sugestao ? (

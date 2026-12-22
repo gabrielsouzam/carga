@@ -66,7 +66,8 @@ describe("músculos do plano", () => {
       peito: { diretas: 10, indiretas: 0, total: 10 },
       costas: { diretas: 11, indiretas: 0, total: 11 },
       deltoide_lateral: { diretas: 6, indiretas: 0, total: 6 },
-      triceps: { diretas: 4, indiretas: 8, total: 8 },
+      // 6 indiretas desde o peck deck no lugar do supino inclinado com halteres (Superior A).
+      triceps: { diretas: 4, indiretas: 6, total: 7 },
       biceps: { diretas: 4, indiretas: 11, total: 9.5 },
       quadriceps: { diretas: 10, indiretas: 0, total: 10 },
       posterior: { diretas: 8, indiretas: 2, total: 9 },

@@ -143,7 +143,9 @@ export function montarTreino(p: {
   treino: { id: number; nome: string; diaSemana: number };
   itens: LinhaItem[];
   opcoes: LinhaOpcao[];
-  /** Resultado de escolherUltimasSessoes. */
+  /** alternativasDosItens: exercícios do mesmo grupo que cada item aceita na troca. */
+  alternativas: LinhaOpcao[];
+  /** Resultado de escolherUltimasSessoes (opções e alternativas). */
   ultimas: Map<number, UltimaEscolhida>;
   /** Séries das sessões em `ultimas` (podem vir com outros exercícios, são filtradas aqui). */
   seriesUltimas: LinhaSerie[];
@@ -166,10 +168,12 @@ export function montarTreino(p: {
 
   const itensResposta: ItemDoTreino[] = itens.map((item) => {
     const rir = alvoRir(metaDoItem(item), semana);
+    const montar = (o: LinhaOpcao) => montarOpcao(item, o, p.ultimas.get(o.exercicioId), p.seriesUltimas, itemPorId, deload);
     const opcoes = p.opcoes
       .filter((o) => o.itemId === item.id)
       .sort((a, b) => Number(b.padrao) - Number(a.padrao))
-      .map((o) => montarOpcao(item, o, p.ultimas.get(o.exercicioId), p.seriesUltimas, itemPorId, deload));
+      .map(montar);
+    const alternativas = p.alternativas.filter((o) => o.itemId === item.id).map(montar);
     return {
       id: item.id,
       ordem: item.ordem,
@@ -182,6 +186,7 @@ export function montarTreino(p: {
         observacao: item.observacao,
       },
       opcoes,
+      alternativas,
     };
   });
 
@@ -200,7 +205,7 @@ export function montarTreino(p: {
           id: aberta.id,
           data: aberta.data,
           // A meta reduzida vale pela semana da sessão, não pela de hoje.
-          faltam: faltamNaSessao(itens, p.opcoes, seriesAbertas, emSemanaDeload(aberta.data, p.deloads)),
+          faltam: faltamNaSessao(itens, [...p.opcoes, ...p.alternativas], seriesAbertas, emSemanaDeload(aberta.data, p.deloads)),
           series: ordenarSeries(seriesAbertas.map(serieGravada)).sort((a, b) => a.itemId - b.itemId),
           observacao: aberta.observacao,
         }

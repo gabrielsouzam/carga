@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  chipsVariacao,
   comObservacao,
+  itemParaHistorico,
   normalizarObservacao,
   observacaoMudou,
   comSerie,
@@ -85,6 +87,26 @@ describe("variação do item", () => {
     expect(variacaoDoItem(agachamento, [], 11).exercicioId).toBe(11);
     const registradaLivre = [gravada({ exercicioId: 10 })];
     expect(variacaoDoItem(agachamento, registradaLivre, 11).exercicioId).toBe(10);
+  });
+
+  describe("troca por exercício do mesmo grupo", () => {
+    const leg = opcaoTela({ exercicioId: 12, nome: "Leg press 45°", nomeCurto: "Leg press", padrao: false });
+    const comAlternativa = itemTela({ opcoes: [livre, hack], alternativas: [leg] });
+
+    it("a escolhida ou registrada pode ser uma alternativa", () => {
+      expect(variacaoDoItem(comAlternativa, [], 12)).toBe(leg);
+      expect(variacaoDoItem(comAlternativa, [gravada({ exercicioId: 12 })])).toBe(leg);
+    });
+
+    it("chips: as opções e, no fim, a alternativa em uso", () => {
+      expect(chipsVariacao(comAlternativa, livre).map((o) => o.exercicioId)).toEqual([10, 11]);
+      expect(chipsVariacao(comAlternativa, leg).map((o) => o.exercicioId)).toEqual([10, 11, 12]);
+    });
+
+    it("o Histórico inclui a alternativa aberta entre as opções", () => {
+      expect(itemParaHistorico(comAlternativa, 12).opcoes.map((o) => o.exercicioId)).toEqual([10, 11, 12]);
+      expect(itemParaHistorico(comAlternativa, 11)).toBe(comAlternativa);
+    });
   });
 
   it("bloqueia a troca quando o item já tem séries na sessão", () => {

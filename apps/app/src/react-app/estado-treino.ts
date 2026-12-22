@@ -23,12 +23,32 @@ export function textoMeta(meta: ItemDoTreino["meta"]): string {
 
 /**
  * Variação do item nesta sessão: a que já tem séries registradas (uma sessão não mistura
- * variações no mesmo item), senão a escolhida na tela, senão a padrão.
+ * variações no mesmo item), senão a escolhida na tela, senão a padrão. Pode ser uma
+ * alternativa do mesmo grupo (troca de exercício).
  */
 export function variacaoDoItem(item: ItemDoTreino, seriesSessao: SerieGravada[], escolhida?: number): OpcaoDoItem {
   const registrada = seriesSessao.find((s) => s.itemId === item.id);
-  const porId = (id: number | undefined) => item.opcoes.find((o) => o.exercicioId === id);
+  const porId = (id: number | undefined) =>
+    item.opcoes.find((o) => o.exercicioId === id) ?? item.alternativas.find((o) => o.exercicioId === id);
   return porId(registrada?.exercicioId) ?? porId(escolhida) ?? item.opcoes.find((o) => o.padrao) ?? item.opcoes[0]!;
+}
+
+/** O exercício é uma alternativa do mesmo grupo, não uma variação do plano. */
+export const ehAlternativa = (item: ItemDoTreino, exercicioId: number) =>
+  !item.opcoes.some((o) => o.exercicioId === exercicioId) && item.alternativas.some((o) => o.exercicioId === exercicioId);
+
+/** Chips de variação no Registro: as opções do item e, no fim, a alternativa em uso. */
+export function chipsVariacao(item: ItemDoTreino, op: OpcaoDoItem): OpcaoDoItem[] {
+  return ehAlternativa(item, op.exercicioId) ? [...item.opcoes, op] : item.opcoes;
+}
+
+/**
+ * O item como o Histórico o vê: com a alternativa em uso entre as opções, para a busca e
+ * os filtros incluírem o exercício trocado.
+ */
+export function itemParaHistorico(item: ItemDoTreino, exercicioId: number): ItemDoTreino {
+  const alternativa = ehAlternativa(item, exercicioId) && item.alternativas.find((o) => o.exercicioId === exercicioId);
+  return alternativa ? { ...item, opcoes: [...item.opcoes, alternativa] } : item;
 }
 
 /** A troca de variação fica bloqueada quando o item já tem séries nesta sessão. */

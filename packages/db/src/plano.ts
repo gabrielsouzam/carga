@@ -126,7 +126,8 @@ export const plano: TreinoPlano[] = [
     itens: [
       { opcoes: [E.supinoReto], series: 3, reps: [6, 10], rir: [1, 2], descanso: [120, 180], observacao: "Desça a barra até encostar no peito." },
       { opcoes: [E.remadaHalteres], series: 3, reps: [8, 12], rir: [1, 2], descanso: [120, 120], observacao: "Com o peito no banco, a lombar descansa." },
-      { opcoes: [E.supinoInclinadoHalteres], series: 2, reps: [8, 12], rir: [1, 2], descanso: [120, 120], observacao: "Banco entre 30° e 45°." },
+      // Era o supino inclinado com halteres até dez/2026 (já há supino inclinado no Superior B).
+      { opcoes: [E.peckDeck], series: 2, reps: [10, 15], rir: [0, 1], descanso: [90, 90], observacao: "Abra até sentir o peito alongar." },
       { opcoes: [E.puxadaAberta], series: 2, reps: [8, 12], rir: [1, 2], descanso: [120, 120], observacao: "Puxe a barra até a altura do queixo." },
       { opcoes: [E.elevacaoLateralHalteres], series: 3, reps: [12, 15], rir: [0, 1], descanso: [90, 90], observacao: "Suba até a altura do ombro." },
       { opcoes: [E.tricepsFrances], series: 2, reps: [10, 15], rir: [0, 1], descanso: [90, 90], observacao: "De costas para a polia, com os braços acima da cabeça." },
@@ -160,9 +161,17 @@ export const plano: TreinoPlano[] = [
   },
 ];
 
-/** Catálogo sem repetição, na ordem em que aparece no plano. */
-export function exerciciosDoPlano(p: TreinoPlano[] = plano): ExercicioPlano[] {
+/**
+ * Exercícios que saíram do plano (ou nunca estiveram nele) mas continuam no catálogo: o
+ * histórico deles continua acessível e eles podem ser escolhidos na troca por um
+ * exercício do mesmo grupo.
+ */
+export const catalogoExtra: ExercicioPlano[] = [E.supinoInclinadoHalteres];
+
+/** Catálogo sem repetição, na ordem em que aparece no plano, e depois `extras`. */
+export function exerciciosDoPlano(p: TreinoPlano[] = plano, extras: ExercicioPlano[] = catalogoExtra): ExercicioPlano[] {
   const vistos = new Map<string, ExercicioPlano>();
   for (const t of p) for (const i of t.itens) for (const o of i.opcoes) vistos.set(o.nome, o);
+  for (const e of extras) if (!vistos.has(e.nome)) vistos.set(e.nome, e);
   return [...vistos.values()];
 }

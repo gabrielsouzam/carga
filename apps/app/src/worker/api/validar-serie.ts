@@ -47,6 +47,7 @@ export function lerEntradaSerie(corpo: unknown): { ok: true; entrada: EntradaSer
 
 /**
  * Regras da série contra o que está no banco. Devolve null quando pode gravar.
+ * `opcoes` são as opções do item e as alternativas do mesmo grupo (alternativasDosItens).
  * `seriesDoItem` são as séries já registradas deste item nesta sessão.
  */
 export function validarSerie(
@@ -59,7 +60,7 @@ export function validarSerie(
     return { status: 400, erro: "O item não é do treino desta sessão." };
   }
   const opcao = ctx.opcoes.find((o) => o.itemId === item.id && o.exercicioId === entrada.exercicioId);
-  if (!opcao) return { status: 400, erro: "O exercício não é uma opção deste item." };
+  if (!opcao) return { status: 400, erro: "O exercício não é do mesmo grupo deste item." };
   if (entrada.numero > item.series) {
     return { status: 400, erro: `O número da série deve ser de 1 a ${item.series}.` };
   }

@@ -52,6 +52,13 @@ describe("faltamNaSessao", () => {
     expect(faltamNaSessao(itens, opcoes, series, false)).toBe(7);
   });
 
+  it("conta os dois lados quando a série é de uma alternativa por lado", () => {
+    const itens = [item({ id: 1, series: 2 })];
+    const opcoes = [opcao({ itemId: 1, exercicioId: 10 }), opcao({ itemId: 1, exercicioId: 30, padrao: false, porLado: true })];
+    const series = [serie({ itemId: 1, exercicioId: 30, numero: 1, lado: "E" })];
+    expect(faltamNaSessao(itens, opcoes, series, false)).toBe(3);
+  });
+
   it("sem registro, usa a opção padrão", () => {
     expect(faltamNaSessao([item({ series: 3 })], [opcao({ porLado: true })], [], false)).toBe(6);
   });

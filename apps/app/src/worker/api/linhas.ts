@@ -63,6 +63,17 @@ export interface LinhaOpcao {
   incremento: number;
 }
 
+/** Um exercício do catálogo (tabela exercicio), com os músculos diretos. */
+export interface LinhaExercicioCatalogo {
+  exercicioId: number;
+  nome: string;
+  nomeCurto: string | null;
+  tipoCarga: TipoCarga;
+  porLado: boolean;
+  incremento: number;
+  direto: Musculo[];
+}
+
 /** Uma sessão em que o exercício aparece, candidata a "última sessão". */
 export interface LinhaCandidata {
   exercicioId: number;

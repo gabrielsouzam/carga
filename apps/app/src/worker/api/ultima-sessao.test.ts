@@ -60,6 +60,7 @@ describe("escolherUltimasSessoes", () => {
         treino: { id: treinoId, nome: "x", diaSemana: 1 },
         itens: [item({ id: itemId, treinoId })],
         opcoes: [opcao({ itemId, exercicioId: MESA, nome: "Mesa flexora sentada", incremento: 5 })],
+        alternativas: [],
         ultimas,
         seriesUltimas,
         // No Inferior A, o item da última sessão (40) vem de fora do treino.
@@ -101,6 +102,7 @@ describe("escolherUltimasSessoes", () => {
         treino: { id: 1, nome: "Inferior A", diaSemana: 1 },
         itens: [item()],
         opcoes: [opcao()],
+        alternativas: [],
         ultimas,
         seriesUltimas,
         itensUltimas: [],
@@ -122,6 +124,7 @@ describe("escolherUltimasSessoes", () => {
         treino: { id: 1, nome: "Inferior A", diaSemana: 1 },
         itens: [item({ series: 1 })],
         opcoes: [opcao()],
+        alternativas: [],
         ultimas,
         seriesUltimas: [serie({ sessaoId: 2, numero: 1, carga: 60, reps: 12, rir: 2 })],
         itensUltimas: [],

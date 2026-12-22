@@ -13,6 +13,7 @@ function montar(p: Partial<Parameters<typeof montarTreino>[0]> = {}) {
     treino,
     itens: [item({ treinoId: 2 })],
     opcoes: [opcao()],
+    alternativas: [],
     ultimas: new Map(),
     seriesUltimas: [],
     itensUltimas: [],
@@ -28,6 +29,19 @@ const tresNoTopo = (sessaoId: number, rir: number, carga = 60) =>
   [1, 2, 3].map((numero) => serie({ sessaoId, numero, carga, reps: 12, rir }));
 
 describe("montarTreino", () => {
+  it("devolve as alternativas do item com a última sessão e a sugestão de cada uma", () => {
+    const ultimas = escolherUltimasSessoes([candidata({ exercicioId: 12, sessaoId: 5, data: "2026-12-21" })]);
+    const r = montar({
+      alternativas: [opcao({ exercicioId: 12, nome: "Rosca inclinada", nomeCurto: "Rosca", padrao: false })],
+      ultimas,
+      seriesUltimas: tresNoTopo(5, 2).map((s) => ({ ...s, exercicioId: 12 })),
+    });
+    const [alternativa] = r.itens[0]!.alternativas;
+    expect(alternativa).toMatchObject({ exercicioId: 12, nomeCurto: "Rosca", padrao: false, ultima: { data: "2026-12-21", carga: 60 } });
+    expect(alternativa!.sugestao).toMatchObject({ novaCarga: 62.5 });
+    expect(r.itens[0]!.opcoes.map((o) => o.exercicioId)).toEqual([10]);
+  });
+
   it("usa o RIR alvo da semana de hoje na meta", () => {
     expect(montar({ hoje: "2026-12-21" }).itens[0]!.meta.rir).toEqual({ min: 2, max: 3 });
     expect(montar({ hoje: "2026-12-28" }).itens[0]!.meta.rir).toEqual({ min: 1, max: 2 });

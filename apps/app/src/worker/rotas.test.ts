@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { item, opcao, sessao } from "./api/fixtures";
-import type { LinhaAtividade, LinhaAvaliacao } from "./api/linhas";
+import type { LinhaAtividade, LinhaAvaliacao, LinhaExercicioCatalogo } from "./api/linhas";
 import type { Ambiente } from "./auth/middleware";
 import { criarApp } from "./index";
 import type { Repositorio } from "./repositorio";
@@ -57,6 +57,18 @@ const linhaAtividade = (p: Partial<LinhaAtividade> = {}): LinhaAtividade => ({
   ...p,
 });
 const corpoSerie = { itemId: 1, exercicioId: 10, numero: 1, lado: null, carga: 60, reps: 10, rir: 2 };
+const doCatalogo = (exercicioId: number, direto: LinhaExercicioCatalogo["direto"], p: Partial<LinhaExercicioCatalogo> = {}) => ({
+  exercicioId,
+  nome: `Exercício ${exercicioId}`,
+  nomeCurto: null,
+  tipoCarga: "normal" as const,
+  porLado: false,
+  incremento: 2,
+  direto,
+  ...p,
+});
+// 10 é a opção do item (bíceps); 12 é do mesmo grupo; 13 não.
+const catalogo = async () => [doCatalogo(10, ["biceps"]), doCatalogo(12, ["biceps"]), doCatalogo(13, ["triceps"])];
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -178,6 +190,7 @@ describe("rotas", () => {
       sessaoDoUsuario: async () => sessao({ id: 9 }),
       item: async () => item(),
       opcoesDoTreino: async () => [opcao()],
+      catalogo,
     };
 
     it("grava pelo upsert e devolve a série", async () => {
@@ -194,6 +207,16 @@ describe("rotas", () => {
       const r = await pedir("/api/sessoes/9/series", json("PUT", { ...corpoSerie, carga: -5 }));
       expect(r.status).toBe(400);
       expect(await r.json()).toEqual({ erro: "A carga não pode ser negativa." });
+    });
+
+    it("aceita um exercício do mesmo grupo e recusa um de outro grupo", async () => {
+      const upsertSerie = vi.fn(async (sessaoId: number) => ({ id: 1, sessaoId, ...corpoSerie, exercicioId: 12 }));
+      const { pedir, json } = montar({ ...base, seriesDasSessoes: async () => [], upsertSerie });
+      expect((await pedir("/api/sessoes/9/series", json("PUT", { ...corpoSerie, exercicioId: 12 }))).status).toBe(200);
+      const r = await pedir("/api/sessoes/9/series", json("PUT", { ...corpoSerie, exercicioId: 13 }));
+      expect(r.status).toBe(400);
+      expect(await r.json()).toEqual({ erro: "O exercício não é do mesmo grupo deste item." });
+      expect(upsertSerie).toHaveBeenCalledTimes(1);
     });
 
     it("responde 409 se o item já tem outra variação nesta sessão", async () => {
@@ -625,6 +648,7 @@ describe("rotas", () => {
       opcoesDoTreino: async () => [opcao()],
       seriesDasSessoes: async () => [],
       finalizarSessao: async () => sessao({ id: 1, treinoId: 2, data: "2026-12-15", finalizadaEm: "2026-12-17 20:00:00" }),
+      catalogo,
     };
     const comDeload = montar({ ...base, deloads: async () => ["2026-12-14"] });
     expect(await (await comDeload.pedir("/api/sessoes/1/finalizar", { method: "POST" })).json()).toMatchObject({ faltam: 2 });
