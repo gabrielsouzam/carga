@@ -229,11 +229,6 @@ button:disabled {
   font-weight: 700;
 }
 
-.lista-carregando {
-  margin: 18px 4px 0;
-  min-height: 30px;
-}
-
 .acoes {
   display: flex;
   flex-direction: column;
@@ -1548,4 +1543,97 @@ button:disabled {
   color: var(--texto);
   font: inherit;
   font-size: 15px;
+}
+
+/* Esqueleto de carregamento (Esqueleto.tsx). */
+.visualmente-oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.esqueleto {
+  /* Espera um instante antes de aparecer: resposta rápida não pisca. */
+  animation: esqueleto-entrar 200ms ease-out 150ms both;
+}
+
+.esqueleto-topo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.esqueleto-lista {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0 4px;
+}
+
+.esqueleto-linha {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--borda);
+  animation: esqueleto-pulsar 1.3s ease-in-out infinite;
+}
+
+.esqueleto-bloco {
+  display: block;
+  border-radius: 6px;
+  background: var(--superficie-2);
+}
+
+.esqueleto-titulo {
+  width: 58%;
+  height: 44px;
+  border-radius: 8px;
+  animation: esqueleto-pulsar 1.3s ease-in-out infinite;
+}
+
+.esqueleto-subtitulo {
+  width: 40%;
+  height: 14px;
+  animation: esqueleto-pulsar 1.3s ease-in-out 90ms infinite;
+}
+
+.esqueleto-nome {
+  height: 16px;
+}
+
+.esqueleto-meta {
+  width: 34%;
+  height: 12px;
+  opacity: 0.7;
+}
+
+@keyframes esqueleto-entrar {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes esqueleto-pulsar {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .esqueleto-linha,
+  .esqueleto-titulo,
+  .esqueleto-subtitulo {
+    animation: none;
+  }
 }

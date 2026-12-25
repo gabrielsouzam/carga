@@ -216,6 +216,8 @@ O app ocupa a tela toda (`viewport-fit=cover` com barra de status translúcida),
 
 Na tela Treino, com a sessão aberta, "Adicionar exercício" no fim da lista abre a `FolhaExtras`, com o catálogo por músculo; escolher adiciona e abre o Registro. O extra leva o rótulo "Extra", e "Remover do treino" fica no Registro dele.
 
+Carregamento: use `<Esqueleto>` (`telas/Esqueleto.tsx`), blocos no formato do conteúdo que pulsam, em vez de texto "Carregando…". Ele só aparece depois de 150 ms, para não piscar em respostas rápidas, e não pulsa com `prefers-reduced-motion`.
+
 A tela Medidas é aberta pelo link ao lado de Volume e Atividades, na tela Hoje. No topo fica a última avaliação, com "Soma de 7 dobras: 84 mm, −6 mm", e o peso e cada medida com a diferença para a anterior. Abaixo, a lista por data, em que tocar abre o formulário para editar. As diferenças são texto neutro com sinal (−, +, e zero sem sinal), sem verde nem vermelho. No formulário, a data é hoje por padrão, os campos ficam vazios e usam teclado decimal com vírgula, e apagar pede confirmação na própria tela. O lembrete aparece na tela Hoje numa linha discreta (como a do deload), que leva para Medidas.
 
 Gráficos: SVG desenhado à mão em `telas/Grafico.tsx`, sem biblioteca. Largura total (`viewBox` 390×180), uma cor de destaque só, sem legenda colorida e sem animação. Tocar num ponto (ou usar as setas) mostra a data e o valor numa linha de texto abaixo; ao abrir, fica marcado o mais recente. Com 0 ou 1 ponto na linha aparece "Precisa de pelo menos 2 registros". O cálculo fica em `estado-grafico.ts` (`escalaGrafico`, `ticksY`, `graficoVisivel`, `formatarMinSeg`): eixo x por data, não por índice, com no máximo 4 rótulos `dd/mm` sem sobrepor; eixo y sem começar em zero, com folga e 3 a 5 ticks redondos (só as barras partem do zero); com todos os valores iguais, a linha fica no meio. Nenhum eixo é invertido.
@@ -225,9 +227,16 @@ Gráficos: SVG desenhado à mão em `telas/Grafico.tsx`, sem biblioteca. Largura
 - Medidas, na tela Medidas, acima da lista (`opcoesGraficoMedidas` e `graficoMedidas`, em `estado-medidas.ts`): peso, soma das dobras (`somaDobrasEmTodas`) ou um ponto com pelo menos 2 avaliações.
 - Ritmo, na tela Atividades, acima da lista (`graficoRitmo`, em `estado-atividade.ts`): uma corrida com distância por ponto, com o eixo em `min:ss`, "menor é mais rápido". A tela pede 366 dias de atividades e a lista mostra só os últimos 30 (`ultimos30Dias`).
 
+## Deploy
+
+O app roda em https://carga.carga-app.workers.dev, num Worker com D1 remoto (`carga`), atrás do Cloudflare Access em todo o tráfego, com uma política que libera só o e-mail do usuário.
+
+- `pnpm --filter @carga/app build` gera o build. O deploy usa o config gerado em `dist/`, então mudar o `wrangler.json` (inclusive `vars`) exige build antes do deploy.
+- `pnpm --filter @carga/app run deploy` publica. Use `run`, porque sem ele o pnpm executa o próprio comando `deploy`.
+- `pnpm --filter @carga/app db:migrate:remote` aplica as migrações no D1 remoto, e `wrangler d1 migrations list carga --remote` (em `apps/app`) lista as pendentes.
+- Migração nova precisa de `db:migrate:remote` antes do deploy que a usa.
+- O Access protege também o manifest e os ícones: o `<link rel="manifest">` tem `crossorigin="use-credentials"` para o navegador mandar o cookie.
+
 ## Pendências conhecidas
 
-- `database_id`, `ACCESS_TEAM_DOMAIN` e `ACCESS_AUD` no `wrangler.json` ainda são placeholders. Sem os dois últimos, a API publicada responde 401.
-- A validação ainda não foi testada com um token real do Access.
-- O manifest do PWA está sem ícones.
-- Os incrementos em `plano.ts` são palpites por tipo de equipamento e precisam ser conferidos na academia.
+- Os incrementos em `plano.ts` são palpites e precisam ser conferidos na academia.

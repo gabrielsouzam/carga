@@ -14,14 +14,14 @@
     "run_worker_first": ["/api/*"]
   },
   "vars": {
-    "ACCESS_TEAM_DOMAIN": "PREENCHER_COM_O_DOMINIO_DO_TIME",
-    "ACCESS_AUD": "PREENCHER_COM_O_AUD_DA_APLICACAO"
+    "ACCESS_TEAM_DOMAIN": "rapid-morning-ee03.cloudflareaccess.com",
+    "ACCESS_AUD": "1c5479aa3665fe0eeff86fa65671e511ccf4aea7ea8eb5e776fc9ce21f739490"
   },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "carga",
-      "database_id": "PREENCHER_COM_O_ID_DO_wrangler_d1_create",
+      "database_id": "0b26dcb0-5877-42f7-9b6c-640b90648a91",
       "migrations_dir": "../../packages/db/migrations"
     }
   ]

@@ -18,6 +18,7 @@ import {
 import { BotaoVoltar } from "./BotaoVoltar";
 import { Grafico } from "./Grafico";
 import { IconeAvancar, IconeVoltar } from "./icones";
+import { Esqueleto } from "./Esqueleto";
 
 /** Séries por músculo na semana (direta 1, indireta 0,5) contra o planejado do ciclo. */
 export function Volume({ voltar }: { voltar: () => void }) {
@@ -85,7 +86,7 @@ export function Volume({ voltar }: { voltar: () => void }) {
           </button>
         </div>
       ) : !dados ? (
-        <p className="secundario historico-estado">Carregando…</p>
+        <Esqueleto linhas={5} />
       ) : (
         <>
           {anotacaoVolume(dados) && <p className="nota anotacao-volume">{anotacaoVolume(dados)}</p>}

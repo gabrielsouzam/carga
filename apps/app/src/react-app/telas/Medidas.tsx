@@ -15,6 +15,7 @@ import {
 import { BotaoVoltar } from "./BotaoVoltar";
 import { Grafico } from "./Grafico";
 import { IconeAvancar } from "./icones";
+import { Esqueleto } from "./Esqueleto";
 
 type Props = {
   voltar: () => void;
@@ -64,7 +65,7 @@ export function Medidas({ voltar, editar, registrar }: Props) {
           </button>
         </div>
       ) : !lista ? (
-        <p className="secundario historico-estado">Carregando…</p>
+        <Esqueleto linhas={5} />
       ) : !ultima ? (
         <p className="historico-estado historico-vazio">{TEXTO_VAZIO_MEDIDAS}</p>
       ) : (
