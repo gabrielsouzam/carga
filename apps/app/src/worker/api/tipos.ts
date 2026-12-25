@@ -126,6 +126,8 @@ export interface OpcaoDoItem {
 export interface ItemDoTreino {
   id: number;
   ordem: number;
+  /** Exercício extra: só existe nesta sessão, depois dos itens do plano, e sem alternativas. */
+  extra: boolean;
   meta: {
     /** Na semana de deload, já reduzida (metade, arredondando para cima). */
     series: number;
@@ -142,6 +144,18 @@ export interface ItemDoTreino {
    * Registro (padrao false). Cada um com a última sessão e a sugestão dele.
    */
   alternativas: OpcaoDoItem[];
+}
+
+/** Um exercício que pode entrar na sessão como extra. */
+export interface ExtraDisponivel {
+  exercicioId: number;
+  nome: string;
+  /** O primeiro músculo direto, para agrupar a lista. */
+  musculo: Musculo | null;
+}
+
+export interface RespostaExtra {
+  itemId: number;
 }
 
 export interface RespostaTreino {
@@ -162,6 +176,8 @@ export interface RespostaTreino {
   } | null;
   /** A última sessão finalizada deste treino com a data de hoje (modo só leitura). */
   finalizadaHoje: { id: number; observacao: string | null } | null;
+  /** O catálogo sem o que já está em uso na sessão; vazio sem sessão aberta. */
+  extrasDisponiveis: ExtraDisponivel[];
 }
 
 export interface RespostaSessao {

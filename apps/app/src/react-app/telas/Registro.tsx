@@ -19,7 +19,7 @@ import {
   textoValor,
 } from "../estado-registro";
 import { rotuloDeload } from "../estado-deload";
-import { chipsVariacao, textoMeta, trocaBloqueada, variacaoDoItem } from "../estado-treino";
+import { chipsVariacao, podeRemover, textoMeta, trocaBloqueada, variacaoDoItem } from "../estado-treino";
 import { CampoNumero } from "./CampoNumero";
 import { FolhaAlternativas } from "./FolhaAlternativas";
 import { IconeAvancar, IconeCheck, IconeDescer, IconeSubir } from "./icones";
@@ -44,6 +44,8 @@ type Props = {
   ultimo: boolean;
   /** Abre o histórico do item, na variação mostrada. */
   verHistorico: (exercicioId: number) => void;
+  /** Remove o item, que é um extra sem séries. Devolve a mensagem de erro, ou null. */
+  removerExtra: () => Promise<string | null>;
 };
 
 const CAMPOS: Campo[] = ["carga", "reps", "rir"];
@@ -134,19 +136,31 @@ export function Registro(p: Props) {
     void p.recarregar();
   }
 
+  /** Tira o exercício extra da sessão. Se der certo, a tela Treino volta para a lista. */
+  async function remover() {
+    setOcupado(true);
+    setErro(null);
+    const falha = await p.removerExtra();
+    if (falha === null) return;
+    setOcupado(false);
+    setErro(falha);
+  }
+
   return (
     <main className="tela registro">
+      {/* Fora da área que rola, para o voltar ficar sempre visível. */}
+      <div className="registro-topo">
+        <BotaoVoltar rotulo={treino.nome} voltar={p.voltar} />
+        <span className="secundario">
+          Exercício {p.posicao} de {treino.itens.length}
+        </span>
+      </div>
       <div className="registro-conteudo">
-        <div className="registro-topo">
-          <BotaoVoltar rotulo={treino.nome} voltar={p.voltar} />
-          <span className="secundario">
-            Exercício {p.posicao} de {treino.itens.length}
-          </span>
-        </div>
         <header className="registro-cabecalho">
           <h1>{op.nome}</h1>
           <p className="meta">
             {textoMeta(item.meta)}
+            {item.extra && <span className="rotulo-deload">Extra</span>}
             {treino.deload && <span className="rotulo-deload">{rotuloDeload(true)}</span>}
           </p>
           {item.meta.observacao && <p className="observacao">{item.meta.observacao}</p>}
@@ -239,6 +253,12 @@ export function Registro(p: Props) {
             );
           })}
         </div>
+
+        {podeRemover(item, series) && (
+          <button className="botao-link remover-extra" disabled={ocupado} onClick={() => void remover()}>
+            Remover do treino
+          </button>
+        )}
       </div>
 
       <section className="painel" aria-live="polite">

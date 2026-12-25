@@ -14,6 +14,7 @@ export const item = (p: Partial<LinhaItem> = {}): LinhaItem => ({
   descansoMinSeg: 90,
   descansoMaxSeg: 120,
   observacao: null,
+  sessaoId: null,
   ...p,
 });
 

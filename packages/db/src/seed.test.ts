@@ -23,11 +23,11 @@ describe("montarSeedSql com o plano real", () => {
   it.each([
     ["usuario", 1],
     ["ciclo", 1],
-    ["exercicio", 32],
+    ["exercicio", 34],
     ["treino", 4],
     ["item_treino", 26],
-    ["opcao_item", 34],
-    ["exercicio_musculo", 47],
+    ["opcao_item", 38],
+    ["exercicio_musculo", 49],
   ])("insere %s %i vez(es)", (tabela, n) => {
     expect(inserts(sql, tabela)).toHaveLength(n);
   });
@@ -106,8 +106,8 @@ describe("montarSeedSql com o plano real", () => {
     expect(itensInferiorA.map((l) => Number(l.match(/VALUES \(\d+, 1, (\d+),/)![1]))).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
-  it("cadastra a mesa flexora uma vez e a usa em dois itens", () => {
-    const linha = inserts(sql, "exercicio").filter((l) => l.includes("'Mesa flexora sentada'"));
+  it("cadastra a cadeira flexora uma vez e a usa em dois itens", () => {
+    const linha = inserts(sql, "exercicio").filter((l) => l.includes("'Cadeira flexora'"));
     expect(linha).toHaveLength(1);
     const id = linha[0]!.match(/VALUES \((\d+),/)![1];
     expect(inserts(sql, "opcao_item").filter((l) => l.includes(`, ${id}, `))).toHaveLength(2);

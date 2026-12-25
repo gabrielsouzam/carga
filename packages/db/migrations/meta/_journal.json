@@ -57,6 +57,20 @@
       "when": 1797897060550,
       "tag": "0007_superior-a-peck-deck",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798200620922,
+      "tag": "0008_item-extra",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798200621524,
+      "tag": "0009_mesa-flexora-e-panturrilha-sentado",
+      "breakpoints": true
     }
   ]
 }

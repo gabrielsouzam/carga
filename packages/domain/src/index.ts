@@ -9,3 +9,4 @@ export * from "./volume";
 export * from "./deload";
 export * from "./medidas";
 export * from "./alternativas";
+export * from "./extras";

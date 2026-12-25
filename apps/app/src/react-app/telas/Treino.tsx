@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { RespostaFinalizar, RespostaObservacao, RespostaTreino } from "../../worker/api/tipos";
+import type { RespostaExtra, RespostaFinalizar, RespostaObservacao, RespostaTreino } from "../../worker/api/tipos";
 import { pedir } from "../api";
 import { rotuloDeload } from "../estado-deload";
 import type { Rascunhos } from "../estado-registro";
@@ -19,8 +19,9 @@ import {
   variacaoDoItem,
 } from "../estado-treino";
 import { BotaoVoltar } from "./BotaoVoltar";
+import { FolhaExtras } from "./FolhaExtras";
 import { Historico } from "./Historico";
-import { IconeCheck, IconeDescer, IconeSubir } from "./icones";
+import { IconeCheck, IconeDescer, IconeMais, IconeSubir } from "./icones";
 import { Registro } from "./Registro";
 
 type Props = { treinoId: number; voltar: () => void };
@@ -36,6 +37,7 @@ export function Treino({ treinoId, voltar }: Props) {
   const [escolhas, setEscolhas] = useState<Escolhas>({});
   const [rascunhos, setRascunhos] = useState<Rascunhos>({});
   const [itemAberto, setItemAberto] = useState<number | null>(null);
+  const [adicionando, setAdicionando] = useState(false);
   const [confirmandoFim, setConfirmandoFim] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [historico, setHistorico] = useState<{ itemId: number; exercicioId: number } | null>(null);
@@ -113,6 +115,13 @@ export function Treino({ treinoId, voltar }: Props) {
         proximo={() => setItemAberto(ultimo ? null : treino.itens[indiceAberto + 1]!.id)}
         ultimo={ultimo}
         verHistorico={(exercicioId) => setHistorico({ itemId: item.id, exercicioId })}
+        removerExtra={async () => {
+          const r = await pedir<null>("DELETE", `/sessoes/${sessao.id}/extras/${item.id}`);
+          if (!r.ok) return r.erro;
+          setItemAberto(null);
+          await carregar();
+          return null;
+        }}
       />
     );
   }
@@ -136,6 +145,19 @@ export function Treino({ treinoId, voltar }: Props) {
     }
     setTreino((t) => t && comObservacao(t, r.dados.id, r.dados.observacao));
     return true;
+  }
+
+  /** Adiciona o extra e abre o Registro dele. */
+  async function adicionarExtra(exercicioId: number): Promise<string | null> {
+    if (!sessao) return null;
+    const r = await pedir<RespostaExtra>("POST", `/sessoes/${sessao.id}/extras`, { exercicioId });
+    if (!r.ok) return r.erro;
+    // Guarda a observação em edição: abrir o Registro desmonta o campo.
+    void salvarObservacao();
+    await carregar();
+    setAdicionando(false);
+    setItemAberto(r.dados.itemId);
+    return null;
   }
 
   async function finalizar() {
@@ -179,6 +201,7 @@ export function Treino({ treinoId, voltar }: Props) {
                 <span className="nome">{op.nome}</span>
                 <span className="meta">
                   {textoMeta(item.meta)}
+                  {item.extra && <span className="rotulo-deload">Extra</span>}
                   {rotuloMeta && <span className="rotulo-deload">{rotuloMeta}</span>}
                 </span>
                 {sug ? (
@@ -211,6 +234,20 @@ export function Treino({ treinoId, voltar }: Props) {
           );
         })}
       </ol>
+
+      {sessao && (
+        <button className="botao-adicionar" onClick={() => setAdicionando(true)}>
+          <IconeMais tamanho={20} />
+          Adicionar exercício
+        </button>
+      )}
+      {sessao && adicionando && (
+        <FolhaExtras
+          exercicios={treino.extrasDisponiveis}
+          adicionar={adicionarExtra}
+          fechar={() => setAdicionando(false)}
+        />
+      )}
 
       {sessao && (
         <footer className="rodape" aria-live="polite">

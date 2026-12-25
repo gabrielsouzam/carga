@@ -50,6 +50,13 @@ export interface LinhaItem {
   descansoMinSeg: number;
   descansoMaxSeg: number;
   observacao: string | null;
+  /** Nula nos itens do plano; num exercício extra, a sessão em que ele existe. */
+  sessaoId: number | null;
+}
+
+/** Um item do plano com os exercícios que ele aceita, para a meta de um extra. */
+export interface LinhaItemComOpcoes extends LinhaItem {
+  exercicioIds: number[];
 }
 
 export interface LinhaOpcao {

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { type AnySQLiteColumn, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /*
  * Quatro partes:
@@ -87,7 +87,10 @@ export const exercicioMusculo = sqliteTable(
   (t) => [primaryKey({ columns: [t.exercicioId, t.musculo] })],
 );
 
-/** A vaga dentro do treino: "exercício 1 do Inferior A, 3 × 6 a 10". */
+/**
+ * A vaga dentro do treino: "exercício 1 do Inferior A, 3 × 6 a 10". Com `sessao_id`, é um
+ * exercício extra, que só existe naquela sessão e não faz parte do plano.
+ */
 export const itemTreino = sqliteTable(
   "item_treino",
   {
@@ -104,8 +107,10 @@ export const itemTreino = sqliteTable(
     descansoMinSeg: integer("descanso_min_seg").notNull(),
     descansoMaxSeg: integer("descanso_max_seg").notNull(),
     observacao: text("observacao"),
+    /** Nula nos itens do plano. Consultas do plano devem filtrar por ela. */
+    sessaoId: integer("sessao_id").references((): AnySQLiteColumn => sessao.id),
   },
-  (t) => [index("item_treino_treino_idx").on(t.treinoId)],
+  (t) => [index("item_treino_treino_idx").on(t.treinoId), index("item_treino_sessao_idx").on(t.sessaoId)],
 );
 
 /** Variações aceitas por um item. Exatamente uma é a padrão; o banco garante no máximo uma. */

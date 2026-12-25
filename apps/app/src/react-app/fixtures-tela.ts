@@ -18,6 +18,7 @@ export const opcaoTela = (p: Partial<OpcaoDoItem> = {}): OpcaoDoItem => ({
 export const itemTela = (p: Partial<ItemDoTreino> = {}): ItemDoTreino => ({
   id: 1,
   ordem: 1,
+  extra: false,
   meta: {
     series: 3,
     repsMin: 6,
@@ -61,6 +62,7 @@ export const treinoTela = (p: Partial<RespostaTreino> = {}): RespostaTreino => (
   itens: [itemTela()],
   sessaoAberta: { id: 9, data: "2026-12-29", faltam: 3, series: [], observacao: null },
   finalizadaHoje: null,
+  extrasDisponiveis: [],
   ...p,
 });
 

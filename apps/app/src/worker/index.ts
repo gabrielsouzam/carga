@@ -4,6 +4,7 @@ import { alternativasDosItens } from "./api/alternativas";
 import { lerAtividadeNova, lerIntervalo, lerPatchAtividade, mesclarPatch, montarAtividade } from "./api/atividades";
 import { ERRO_DATA_USADA, ehConflitoAvaliacao, lerAvaliacao, montarAvaliacoes } from "./api/avaliacoes";
 import { ehConflitoDeload, fimSemanasCompletas, lerSemanaDeload, montarDeloadHoje } from "./api/deloads";
+import { idsExtras, lerExtra, metaParaExtra, montarExtrasDisponiveis } from "./api/extras";
 import { lerExercicios, montarHistorico } from "./api/historico";
 import { montarHoje, montarTreino } from "./api/montar";
 import { lerObservacao } from "./api/observacao";
@@ -17,6 +18,7 @@ import type {
   RespostaAtividades,
   RespostaAvaliacoes,
   RespostaDeload,
+  RespostaExtra,
   RespostaFinalizar,
   RespostaHistorico,
   RespostaHistoricoVolume,
@@ -133,21 +135,25 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         const treino = treinoId === null ? null : await repo.treinoDoCiclo(treinoId, ciclo.id);
         if (!treino) return c.json({ erro: "Treino não encontrado." }, 404);
 
-        const [itens, opcoes, sessaoAberta, finalizadaHoje, listaDeloads, catalogo] = await Promise.all([
-          repo.itensDoTreino(treino.id),
-          repo.opcoesDoTreino(treino.id),
+        const [sessaoAberta, finalizadaHoje, listaDeloads, catalogo] = await Promise.all([
           repo.sessaoAberta(u),
           repo.finalizadaDoTreinoNoDia(u, treino.id, data),
           repo.deloads(u),
           repo.catalogo(),
         ]);
+        const deste = sessaoAberta?.treinoId === treino.id ? sessaoAberta : null;
+        // Os extras são os da sessão mostrada: a aberta, senão a finalizada hoje.
+        const sessaoMostrada = deste?.id ?? finalizadaHoje?.id ?? null;
+        const [itens, opcoes] = await Promise.all([
+          repo.itensDoTreino(treino.id, sessaoMostrada),
+          repo.opcoesDoTreino(treino.id, sessaoMostrada),
+        ]);
         const deloads = new Set(listaDeloads);
-        const alternativas = alternativasDosItens(opcoes, catalogo);
+        const alternativas = alternativasDosItens(opcoes, catalogo, idsExtras(itens));
         const exercicioIds = [...new Set([...opcoes, ...alternativas].map((o) => o.exercicioId))];
         // Sessões de deload não contam como "última sessão" (ver escolherUltimasSessoes).
         const ultimas = escolherUltimasSessoes(await repo.candidatasUltima(u, exercicioIds), deloads);
         const sessoes = [...new Set([...ultimas.values()].map((l) => l.sessaoId))];
-        const deste = sessaoAberta?.treinoId === treino.id ? sessaoAberta : null;
         const series = await repo.seriesDasSessoes(u, deste ? [...sessoes, deste.id] : sessoes);
         // A sugestão usa a meta do item em que a última sessão foi feita, que pode ser de
         // outro treino ou de um ciclo anterior.
@@ -173,6 +179,9 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
             seriesAbertas: series,
             finalizadaHoje,
             deloads,
+            extrasDisponiveis: deste
+              ? montarExtrasDisponiveis(catalogo, itens, opcoes, series.filter((s) => s.sessaoId === deste.id))
+              : [],
           }),
           200,
         );
@@ -222,18 +231,23 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         if (!lida.ok) return c.json({ erro: lida.erro }, 400);
         const entrada = lida.entrada;
 
-        const [item, opcoes, series, catalogo] = await Promise.all([
-          repo.item(entrada.itemId),
-          repo.opcoesDoTreino(sessao.treinoId),
+        const [itens, opcoes, series, catalogo] = await Promise.all([
+          // Os itens do plano e os extras desta sessão: um extra de outra não aparece aqui.
+          repo.itensDoTreino(sessao.treinoId, sessao.id),
+          repo.opcoesDoTreino(sessao.treinoId, sessao.id),
           repo.seriesDasSessoes(u, [sessao.id]),
           repo.catalogo(),
         ]);
         const doItem = opcoes.filter((o) => o.itemId === entrada.itemId);
+        const extras = idsExtras(itens);
         const recusa = validarSerie(entrada, {
           sessao,
-          item,
+          item: itens.find((i) => i.id === entrada.itemId) ?? null,
           // Uma variação do item ou um exercício do mesmo grupo.
-          opcoes: [...doItem, ...alternativasDosItens(doItem, catalogo)],
+          opcoes: [...doItem, ...alternativasDosItens(doItem, catalogo, extras)],
+          exerciciosExtras: opcoes
+            .filter((o) => extras.has(o.itemId) && o.itemId !== entrada.itemId)
+            .map((o) => o.exercicioId),
           seriesDoItem: series.filter((s) => s.itemId === entrada.itemId),
         });
         if (recusa) return c.json({ erro: recusa.erro }, recusa.status);
@@ -254,6 +268,57 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         if (serieId === null || !(await repo.apagarSerie(u, sessao.id, serieId))) {
           return c.json({ erro: "Série não encontrada." }, 404);
         }
+        return c.body(null, 204);
+      })
+
+      // Exercício extra: entra só nesta sessão, com meta automática (metaDoExtra).
+      .post("/sessoes/:id/extras", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const sessaoId = lerId(c.req.param("id"));
+        const sessao = sessaoId === null ? null : await repo.sessaoDoUsuario(u, sessaoId);
+        if (!sessao) return c.json({ erro: "Sessão não encontrada." }, 404);
+        if (sessao.finalizadaEm !== null) return c.json({ erro: "A sessão já foi finalizada." }, 400);
+        const lido = lerExtra(await c.req.json<unknown>().catch(() => null));
+        if (!lido.ok) return c.json({ erro: lido.erro }, 400);
+
+        const [itens, opcoes, series, catalogo, doPlano] = await Promise.all([
+          repo.itensDoTreino(sessao.treinoId, sessao.id),
+          repo.opcoesDoTreino(sessao.treinoId, sessao.id),
+          repo.seriesDasSessoes(u, [sessao.id]),
+          repo.catalogo(),
+          repo.itensDoCicloDoTreino(sessao.treinoId),
+        ]);
+        const exercicio = catalogo.find((e) => e.exercicioId === lido.exercicioId);
+        if (!exercicio) return c.json({ erro: "Exercício não encontrado no catálogo." }, 400);
+        const disponiveis = montarExtrasDisponiveis(catalogo, itens, opcoes, series);
+        if (!disponiveis.some((e) => e.exercicioId === exercicio.exercicioId)) {
+          return c.json({ erro: "Este exercício já está neste treino." }, 409);
+        }
+        const meta = metaParaExtra(exercicio, doPlano, catalogo, sessao.treinoId);
+        const itemId = await repo.criarExtra(sessao, exercicio.exercicioId, meta);
+        return c.json({ itemId } satisfies RespostaExtra, 201);
+      })
+
+      .delete("/sessoes/:id/extras/:itemId", async (c) => {
+        const u = c.get("usuarioId");
+        const repo = repositorio(c.env.DB);
+        const sessaoId = lerId(c.req.param("id"));
+        const itemId = lerId(c.req.param("itemId"));
+        const sessao = sessaoId === null ? null : await repo.sessaoDoUsuario(u, sessaoId);
+        if (!sessao) return c.json({ erro: "Sessão não encontrada." }, 404);
+        if (sessao.finalizadaEm !== null) return c.json({ erro: "A sessão já foi finalizada." }, 400);
+        const [itens, series] = await Promise.all([
+          repo.itensDoTreino(sessao.treinoId, sessao.id),
+          repo.seriesDasSessoes(u, [sessao.id]),
+        ]);
+        if (itemId === null || !idsExtras(itens).has(itemId)) {
+          return c.json({ erro: "Exercício extra não encontrado." }, 404);
+        }
+        const comSeries = { erro: "Este exercício já tem séries. Apague-as antes de remover." };
+        if (series.some((s) => s.itemId === itemId)) return c.json(comSeries, 409);
+        // Outra requisição pode ter gravado uma série entre a checagem e o delete.
+        if (!(await repo.apagarExtra(u, sessao.id, itemId))) return c.json(comSeries, 409);
         return c.body(null, 204);
       })
 
@@ -442,13 +507,13 @@ export function criarApp({ auth, repositorio = criarRepositorio, agora = () => n
         if (sessao.finalizadaEm !== null) return c.json({ erro: "A sessão já foi finalizada." }, 400);
 
         const [itens, opcoes, series, deloads, catalogo] = await Promise.all([
-          repo.itensDoTreino(sessao.treinoId),
-          repo.opcoesDoTreino(sessao.treinoId),
+          repo.itensDoTreino(sessao.treinoId, sessao.id),
+          repo.opcoesDoTreino(sessao.treinoId, sessao.id),
           repo.seriesDasSessoes(u, [sessao.id]),
           repo.deloads(u),
           repo.catalogo(),
         ]);
-        const comAlternativas = [...opcoes, ...alternativasDosItens(opcoes, catalogo)];
+        const comAlternativas = [...opcoes, ...alternativasDosItens(opcoes, catalogo, idsExtras(itens))];
         const finalizada = await repo.finalizarSessao(u, sessao.id);
         if (!finalizada?.finalizadaEm) return c.json({ erro: "A sessão já foi finalizada." }, 400);
         return c.json(

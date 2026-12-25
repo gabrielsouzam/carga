@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   chipsVariacao,
   comObservacao,
+  gruposExtras,
+  podeRemover,
   itemParaHistorico,
   normalizarObservacao,
   observacaoMudou,
@@ -179,5 +181,27 @@ describe("comObservacao", () => {
     expect(comObservacao(t, 8, "x")).toEqual(t);
     const lida = treinoTela({ sessaoAberta: null, finalizadaHoje: { id: 8, observacao: null } });
     expect(comObservacao(lida, 8, "Perna pesada.").finalizadaHoje).toEqual({ id: 8, observacao: "Perna pesada." });
+  });
+});
+
+describe("exercício extra", () => {
+  it("agrupa por músculo na ordem do volume e por nome; sem músculo vai para Outros", () => {
+    const grupos = gruposExtras([
+      { exercicioId: 1, nome: "Sem músculo", musculo: null },
+      { exercicioId: 2, nome: "Rosca Scott", musculo: "biceps" },
+      { exercicioId: 3, nome: "Rosca inclinada", musculo: "biceps" },
+      { exercicioId: 4, nome: "Peck deck", musculo: "peito" },
+    ]);
+    expect(grupos.map((g) => [g.nome, g.exercicios.map((e) => e.exercicioId)])).toEqual([
+      ["Peito", [4]],
+      ["Bíceps", [3, 2]],
+      ["Outros", [1]],
+    ]);
+  });
+
+  it("só remove um extra sem séries", () => {
+    expect(podeRemover(itemTela({ extra: true }), [])).toBe(true);
+    expect(podeRemover(itemTela({ extra: true }), [gravada({ itemId: 1 })])).toBe(false);
+    expect(podeRemover(itemTela(), [])).toBe(false);
   });
 });

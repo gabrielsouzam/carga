@@ -1,5 +1,5 @@
-import { type Lado, seriesPlanejadas } from "@carga/domain";
-import type { ItemDoTreino, OpcaoDoItem, RespostaTreino, SerieFeita, SerieGravada } from "../worker/api/tipos";
+import { type Lado, MUSCULOS, NOME_MUSCULO, seriesPlanejadas } from "@carga/domain";
+import type { ExtraDisponivel, ItemDoTreino, OpcaoDoItem, RespostaTreino, SerieFeita, SerieGravada } from "../worker/api/tipos";
 import { formatarNumero } from "./formatar";
 
 /*
@@ -49,6 +49,21 @@ export function chipsVariacao(item: ItemDoTreino, op: OpcaoDoItem): OpcaoDoItem[
 export function itemParaHistorico(item: ItemDoTreino, exercicioId: number): ItemDoTreino {
   const alternativa = ehAlternativa(item, exercicioId) && item.alternativas.find((o) => o.exercicioId === exercicioId);
   return alternativa ? { ...item, opcoes: [...item.opcoes, alternativa] } : item;
+}
+
+/** Os exercícios da folha "Adicionar exercício", por músculo na ordem de MUSCULOS e por nome. */
+export function gruposExtras(extras: ExtraDisponivel[]): { nome: string; exercicios: ExtraDisponivel[] }[] {
+  return [...MUSCULOS, null]
+    .map((m) => ({
+      nome: m ? NOME_MUSCULO[m] : "Outros",
+      exercicios: extras.filter((e) => e.musculo === m).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
+    }))
+    .filter((g) => g.exercicios.length > 0);
+}
+
+/** Um extra sai do treino só enquanto não tem séries. */
+export function podeRemover(item: ItemDoTreino, seriesSessao: SerieGravada[]): boolean {
+  return item.extra && !seriesSessao.some((s) => s.itemId === item.id);
 }
 
 /** A troca de variação fica bloqueada quando o item já tem séries nesta sessão. */

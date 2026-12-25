@@ -1,7 +1,7 @@
 import { atividade, avaliacao, ciclo, deload, exercicio, exercicioMusculo, itemTreino, medida, opcaoItem, serie, sessao, treino } from "@carga/db";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import type { SerieParaQueda } from "@carga/domain";
+import type { MetaExtra, SerieParaQueda } from "@carga/domain";
 import type { CamposAtividade } from "./api/atividades";
 import type { CamposAvaliacao } from "./api/avaliacoes";
 import type {
@@ -13,6 +13,7 @@ import type {
   LinhaExercicioMusculo,
   LinhaHistorico,
   LinhaItem,
+  LinhaItemComOpcoes,
   LinhaItemPlanejado,
   LinhaOpcao,
   LinhaSerie,
@@ -39,12 +40,19 @@ export interface Repositorio {
   /** Pela data local da sessão (sessao.data), nunca por finalizada_em. */
   finalizadasEntre(usuarioId: number, de: string, ate: string): Promise<{ treinoId: number; data: string }[]>;
   treinoDoCiclo(treinoId: number, cicloId: number): Promise<{ id: number; nome: string; diaSemana: number } | null>;
-  itensDoTreino(treinoId: number): Promise<LinhaItem[]>;
-  opcoesDoTreino(treinoId: number): Promise<LinhaOpcao[]>;
+  /** Itens do plano e, com `sessaoId`, os extras daquela sessão. */
+  itensDoTreino(treinoId: number, sessaoId: number | null): Promise<LinhaItem[]>;
+  /** Opções dos mesmos itens de itensDoTreino. */
+  opcoesDoTreino(treinoId: number, sessaoId: number | null): Promise<LinhaOpcao[]>;
+  /** Itens do plano (sem extras) do ciclo a que o treino pertence, na ordem da semana. */
+  itensDoCicloDoTreino(treinoId: number): Promise<LinhaItemComOpcoes[]>;
+  /** Cria o item extra no fim da sessão, com a opção padrão, num batch só. Devolve o id do item. */
+  criarExtra(sessao: { id: number; treinoId: number }, exercicioId: number, meta: MetaExtra): Promise<number>;
+  /** false se o item não for um extra da sessão do usuário, ou se tiver séries. */
+  apagarExtra(usuarioId: number, sessaoId: number, itemId: number): Promise<boolean>;
   candidatasUltima(usuarioId: number, exercicioIds: number[]): Promise<LinhaCandidata[]>;
   seriesDasSessoes(usuarioId: number, sessaoIds: number[]): Promise<LinhaSerie[]>;
   sessaoDoUsuario(usuarioId: number, sessaoId: number): Promise<LinhaSessao | null>;
-  item(itemId: number): Promise<LinhaItem | null>;
   /** Itens por id, em qualquer treino e ciclo (para a meta da última sessão de um exercício). */
   itensPorId(itemIds: number[]): Promise<LinhaItem[]>;
   abrirSessao(usuarioId: number, treinoId: number, data: string): Promise<LinhaSessao>;
@@ -78,7 +86,7 @@ export interface Repositorio {
   apagarAtividade(usuarioId: number, atividadeId: number): Promise<boolean>;
   /** Séries das sessões do usuário com data no intervalo, abertas ou finalizadas. */
   seriesEntre(usuarioId: number, de: string, ate: string): Promise<LinhaSerieVolume[]>;
-  /** Itens do ciclo com a opção padrão de cada um. */
+  /** Itens do plano do ciclo (sem extras) com a opção padrão de cada um. */
   itensPlanejadosDoCiclo(cicloId: number): Promise<LinhaItemPlanejado[]>;
   musculosDosExercicios(exercicioIds: number[]): Promise<LinhaExercicioMusculo[]>;
   /** Todos os exercícios, em ordem de id, com os músculos diretos (para a troca por um do mesmo grupo). */
@@ -149,6 +157,7 @@ const colunasItem = {
   descansoMinSeg: itemTreino.descansoMinSeg,
   descansoMaxSeg: itemTreino.descansoMaxSeg,
   observacao: itemTreino.observacao,
+  sessaoId: itemTreino.sessaoId,
 };
 
 const colunasAtividade = {
@@ -176,6 +185,12 @@ type LinhaSerieSql = {
 
 export function criarRepositorio(d1: D1Database): Repositorio {
   const db = criarDb(d1);
+  /** Os itens do plano do treino e, com a sessão, os extras dela. */
+  const itensVisiveis = (treinoId: number, sessaoId: number | null) =>
+    and(
+      eq(itemTreino.treinoId, treinoId),
+      sessaoId === null ? isNull(itemTreino.sessaoId) : or(isNull(itemTreino.sessaoId), eq(itemTreino.sessaoId, sessaoId)),
+    );
 
   return {
     async cicloAtual(usuarioId, hoje) {
@@ -194,7 +209,7 @@ export function criarRepositorio(d1: D1Database): Repositorio {
           id: treino.id,
           nome: treino.nome,
           diaSemana: treino.diaSemana,
-          exercicios: sql<number>`(select count(*) from item_treino i where i.treino_id = "treino"."id")`,
+          exercicios: sql<number>`(select count(*) from item_treino i where i.treino_id = "treino"."id" and i.sessao_id is null)`,
           // Data local da sessão (sessao.data), nunca finalizada_em, que é UTC.
           ultimaData: sql<string | null>`(select max(s.data) from sessao s
             where s.treino_id = "treino"."id" and s.usuario_id = ${usuarioId} and s.finalizada_em is not null)`,
@@ -243,11 +258,15 @@ export function criarRepositorio(d1: D1Database): Repositorio {
       return t ?? null;
     },
 
-    itensDoTreino(treinoId) {
-      return db.select(colunasItem).from(itemTreino).where(eq(itemTreino.treinoId, treinoId)).orderBy(asc(itemTreino.ordem));
+    itensDoTreino(treinoId, sessaoId) {
+      return db
+        .select(colunasItem)
+        .from(itemTreino)
+        .where(itensVisiveis(treinoId, sessaoId))
+        .orderBy(asc(itemTreino.ordem), asc(itemTreino.id));
     },
 
-    opcoesDoTreino(treinoId) {
+    opcoesDoTreino(treinoId, sessaoId) {
       return db
         .select({
           itemId: opcaoItem.itemId,
@@ -262,7 +281,61 @@ export function criarRepositorio(d1: D1Database): Repositorio {
         .from(opcaoItem)
         .innerJoin(itemTreino, eq(itemTreino.id, opcaoItem.itemId))
         .innerJoin(exercicio, eq(exercicio.id, opcaoItem.exercicioId))
-        .where(eq(itemTreino.treinoId, treinoId));
+        .where(itensVisiveis(treinoId, sessaoId));
+    },
+
+    async itensDoCicloDoTreino(treinoId) {
+      const linhas = await db
+        .select({ ...colunasItem, exercicioId: opcaoItem.exercicioId })
+        .from(itemTreino)
+        .innerJoin(treino, eq(treino.id, itemTreino.treinoId))
+        .innerJoin(opcaoItem, eq(opcaoItem.itemId, itemTreino.id))
+        .where(
+          and(
+            isNull(itemTreino.sessaoId),
+            sql`${treino.cicloId} = (select t2.ciclo_id from treino t2 where t2.id = ${treinoId})`,
+          ),
+        )
+        .orderBy(asc(treino.diaSemana), asc(itemTreino.ordem));
+      const porId = new Map<number, LinhaItemComOpcoes>();
+      for (const { exercicioId, ...i } of linhas) {
+        const atual = porId.get(i.id) ?? { ...i, exercicioIds: [] };
+        atual.exercicioIds.push(exercicioId);
+        porId.set(i.id, atual);
+      }
+      return [...porId.values()];
+    },
+
+    async criarExtra(s, exercicioId, meta) {
+      const [[criado]] = await db.batch([
+        db
+          .insert(itemTreino)
+          .values({
+            treinoId: s.treinoId,
+            sessaoId: s.id,
+            ordem: sql`(select coalesce(max(i.ordem), 0) + 1 from item_treino i where i.treino_id = ${s.treinoId} and (i.sessao_id is null or i.sessao_id = ${s.id}))`,
+            ...meta,
+          })
+          .returning({ id: itemTreino.id }),
+        // O id ainda não existe ao montar o batch: é o maior entre os extras da sessão.
+        db.insert(opcaoItem).values({
+          itemId: sql`(select max(i.id) from item_treino i where i.sessao_id = ${s.id})`,
+          exercicioId,
+          padrao: true,
+        }),
+      ]);
+      return criado!.id;
+    },
+
+    async apagarExtra(usuarioId, sessaoId, itemId) {
+      const extra = sql`(select i.id from item_treino i join sessao s on s.id = i.sessao_id
+        where i.id = ${itemId} and s.id = ${sessaoId} and s.usuario_id = ${usuarioId}
+          and not exists (select 1 from serie x where x.item_id = i.id))`;
+      const [, apagados] = await db.batch([
+        db.delete(opcaoItem).where(eq(opcaoItem.itemId, extra)),
+        db.delete(itemTreino).where(eq(itemTreino.id, extra)).returning({ id: itemTreino.id }),
+      ]);
+      return apagados.length > 0;
     },
 
     async candidatasUltima(usuarioId, exercicioIds) {
@@ -301,11 +374,6 @@ export function criarRepositorio(d1: D1Database): Repositorio {
         .from(sessao)
         .where(and(eq(sessao.id, sessaoId), eq(sessao.usuarioId, usuarioId)));
       return s ?? null;
-    },
-
-    async item(itemId) {
-      const [i] = await db.select(colunasItem).from(itemTreino).where(eq(itemTreino.id, itemId));
-      return i ?? null;
     },
 
     async itensPorId(itemIds) {
@@ -477,7 +545,7 @@ export function criarRepositorio(d1: D1Database): Repositorio {
         .from(itemTreino)
         .innerJoin(treino, eq(treino.id, itemTreino.treinoId))
         .innerJoin(opcaoItem, and(eq(opcaoItem.itemId, itemTreino.id), eq(opcaoItem.padrao, true)))
-        .where(eq(treino.cicloId, cicloId));
+        .where(and(eq(treino.cicloId, cicloId), isNull(itemTreino.sessaoId)));
     },
 
     async musculosDosExercicios(exercicioIds) {

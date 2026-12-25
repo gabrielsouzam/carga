@@ -86,6 +86,8 @@ describe("rotas", () => {
       ["DELETE", "/api/sessoes/1/series/1"],
       ["POST", "/api/sessoes/1/finalizar"],
       ["PATCH", "/api/sessoes/1"],
+      ["POST", "/api/sessoes/1/extras"],
+      ["DELETE", "/api/sessoes/1/extras/2"],
       ["GET", "/api/historico?exercicios=10"],
       ["GET", "/api/atividades"],
       ["POST", "/api/atividades"],
@@ -113,6 +115,8 @@ describe("rotas", () => {
       ["DELETE", "/api/sessoes/9/series/3"],
       ["POST", "/api/sessoes/9/finalizar"],
       ["PATCH", "/api/sessoes/9"],
+      ["POST", "/api/sessoes/9/extras"],
+      ["DELETE", "/api/sessoes/9/extras/3"],
     ])("%s %s", async (metodo, caminho) => {
       const { pedir, json } = montar({ sessaoDoUsuario });
       const r = await pedir(caminho, json(metodo, { ...corpoSerie, observacao: "x" }));
@@ -188,7 +192,7 @@ describe("rotas", () => {
   describe("PUT /api/sessoes/:id/series", () => {
     const base = {
       sessaoDoUsuario: async () => sessao({ id: 9 }),
-      item: async () => item(),
+      itensDoTreino: async () => [item()],
       opcoesDoTreino: async () => [opcao()],
       catalogo,
     };
@@ -227,6 +231,80 @@ describe("rotas", () => {
       });
       const r = await pedir("/api/sessoes/9/series", json("PUT", { ...corpoSerie, numero: 2 }));
       expect(r.status).toBe(409);
+    });
+  });
+
+  describe("extras da sessão", () => {
+    // Item 1 é do plano (exercício 10); o 2 é um extra desta sessão (exercício 13).
+    const base = {
+      sessaoDoUsuario: async () => sessao({ id: 9, treinoId: 1 }),
+      itensDoTreino: async () => [item(), item({ id: 2, ordem: 2, sessaoId: 9 })],
+      opcoesDoTreino: async () => [opcao(), opcao({ itemId: 2, exercicioId: 13 })],
+      seriesDasSessoes: async () => [],
+      itensDoCicloDoTreino: async () => [{ ...item({ series: 4, repsMin: 6, repsMax: 8 }), exercicioIds: [10] }],
+      catalogo,
+    };
+    const finalizada = async () => sessao({ id: 9, finalizadaEm: "2026-12-17 20:00:00" });
+
+    it("POST cria com a meta de um item do mesmo músculo", async () => {
+      const criarExtra = vi.fn(async (..._: Parameters<Repositorio["criarExtra"]>) => 77);
+      const itensDoTreino = vi.fn(base.itensDoTreino);
+      const { pedir, json } = montar({ ...base, itensDoTreino, criarExtra });
+      const r = await pedir("/api/sessoes/9/extras", json("POST", { exercicioId: 12 }));
+      expect(r.status).toBe(201);
+      expect(await r.json()).toEqual({ itemId: 77 });
+      expect(itensDoTreino).toHaveBeenCalledWith(1, 9);
+      const [s, exercicioId, meta] = criarExtra.mock.calls[0]!;
+      expect([s.id, exercicioId]).toEqual([9, 12]);
+      expect(meta).toMatchObject({ series: 4, repsMin: 6, repsMax: 8 });
+    });
+
+    it.each([
+      ["um exercício do plano", 10, 409],
+      ["um que já é extra", 13, 409],
+      ["um fora do catálogo", 99, 400],
+      ["um id inválido", "x", 400],
+    ])("POST recusa %s", async (_, exercicioId, status) => {
+      const { pedir, json } = montar(base);
+      expect((await pedir("/api/sessoes/9/extras", json("POST", { exercicioId }))).status).toBe(status);
+    });
+
+    it("POST e DELETE respondem 400 com a sessão finalizada", async () => {
+      const { pedir, json } = montar({ ...base, sessaoDoUsuario: finalizada });
+      expect((await pedir("/api/sessoes/9/extras", json("POST", { exercicioId: 12 }))).status).toBe(400);
+      expect((await pedir("/api/sessoes/9/extras/2", { method: "DELETE" })).status).toBe(400);
+    });
+
+    it("DELETE remove um extra sem séries, e nunca um item do plano", async () => {
+      const apagarExtra = vi.fn(async () => true);
+      const { pedir } = montar({ ...base, apagarExtra });
+      expect((await pedir("/api/sessoes/9/extras/1", { method: "DELETE" })).status).toBe(404);
+      expect(apagarExtra).not.toHaveBeenCalled();
+      expect((await pedir("/api/sessoes/9/extras/2", { method: "DELETE" })).status).toBe(204);
+      expect(apagarExtra).toHaveBeenCalledWith(USUARIO, 9, 2);
+    });
+
+    it("DELETE responde 409 se o extra tem séries", async () => {
+      const { pedir } = montar({
+        ...base,
+        seriesDasSessoes: async () => [{ id: 1, sessaoId: 9, ...corpoSerie, itemId: 2, exercicioId: 13 }],
+      });
+      expect((await pedir("/api/sessoes/9/extras/2", { method: "DELETE" })).status).toBe(409);
+    });
+
+    it("PUT de série: aceita no extra e recusa o exercício do extra em outro item e o item fora da sessão", async () => {
+      const upsertSerie = vi.fn(async (sessaoId: number) => ({ id: 1, sessaoId, ...corpoSerie, itemId: 2, exercicioId: 13 }));
+      const { pedir, json } = montar({
+        ...base,
+        opcoesDoTreino: async () => [opcao(), opcao({ exercicioId: 13, padrao: false }), opcao({ itemId: 2, exercicioId: 13 })],
+        upsertSerie,
+      });
+      const put = async (p: object) => (await pedir("/api/sessoes/9/series", json("PUT", { ...corpoSerie, ...p }))).status;
+      expect(await put({ itemId: 2, exercicioId: 13 })).toBe(200);
+      expect(await put({ itemId: 1, exercicioId: 13 })).toBe(409);
+      // Extra de outra sessão: itensDoTreino não o devolve.
+      expect(await put({ itemId: 50, exercicioId: 13 })).toBe(400);
+      expect(upsertSerie).toHaveBeenCalledTimes(1);
     });
   });
 

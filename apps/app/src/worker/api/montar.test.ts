@@ -21,6 +21,7 @@ function montar(p: Partial<Parameters<typeof montarTreino>[0]> = {}) {
     seriesAbertas: [],
     finalizadaHoje: null,
     deloads: new Set(),
+    extrasDisponiveis: [],
     ...p,
   });
 }
@@ -40,6 +41,20 @@ describe("montarTreino", () => {
     expect(alternativa).toMatchObject({ exercicioId: 12, nomeCurto: "Rosca", padrao: false, ultima: { data: "2026-12-21", carga: 60 } });
     expect(alternativa!.sugestao).toMatchObject({ novaCarga: 62.5 });
     expect(r.itens[0]!.opcoes.map((o) => o.exercicioId)).toEqual([10]);
+  });
+
+  it("marca os extras, que contam no que falta, e só lista os disponíveis com a sessão aberta", () => {
+    const extras = {
+      itens: [item({ id: 1, treinoId: 2, series: 3 }), item({ id: 2, treinoId: 2, ordem: 2, series: 2, sessaoId: 9 })],
+      opcoes: [opcao(), opcao({ itemId: 2, exercicioId: 12 })],
+      extrasDisponiveis: [{ exercicioId: 13, nome: "Peck deck", musculo: "peito" as const }],
+    };
+    const fechada = montar(extras);
+    expect(fechada.itens.map((i) => i.extra)).toEqual([false, true]);
+    expect(fechada.extrasDisponiveis).toEqual([]);
+    const aberta = montar({ ...extras, sessaoAberta: { id: 9, treinoId: 2, data: "2026-12-28", observacao: null } });
+    expect(aberta.extrasDisponiveis).toHaveLength(1);
+    expect(aberta.sessaoAberta!.faltam).toBe(5);
   });
 
   it("usa o RIR alvo da semana de hoje na meta", () => {

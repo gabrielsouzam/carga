@@ -22,6 +22,7 @@ import type {
 import { faltamNaSessao } from "./sessoes";
 import type {
   DeloadHoje,
+  ExtraDisponivel,
   ItemDoTreino,
   OpcaoDoItem,
   RespostaHoje,
@@ -160,6 +161,8 @@ export function montarTreino(p: {
   finalizadaHoje: { id: number; observacao: string | null } | null;
   /** Segundas-feiras das semanas de deload do usuário. */
   deloads: ReadonlySet<string>;
+  /** montarExtrasDisponiveis. */
+  extrasDisponiveis: ExtraDisponivel[];
 }): RespostaTreino {
   const semana = semanaDoCiclo(p.ciclo.dataInicio, p.hoje);
   const deload = emSemanaDeload(p.hoje, p.deloads);
@@ -177,6 +180,7 @@ export function montarTreino(p: {
     return {
       id: item.id,
       ordem: item.ordem,
+      extra: item.sessaoId !== null,
       meta: {
         series: metaDaSemana(item, deload).series,
         repsMin: item.repsMin,
@@ -211,5 +215,6 @@ export function montarTreino(p: {
         }
       : null,
     finalizadaHoje: p.finalizadaHoje && { id: p.finalizadaHoje.id, observacao: p.finalizadaHoje.observacao },
+    extrasDisponiveis: aberta ? p.extrasDisponiveis : [],
   };
 }

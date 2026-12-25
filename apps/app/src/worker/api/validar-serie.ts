@@ -48,11 +48,12 @@ export function lerEntradaSerie(corpo: unknown): { ok: true; entrada: EntradaSer
 /**
  * Regras da série contra o que está no banco. Devolve null quando pode gravar.
  * `opcoes` são as opções do item e as alternativas do mesmo grupo (alternativasDosItens).
+ * `exerciciosExtras` são os exercícios dos extras da sessão, sem o do próprio item.
  * `seriesDoItem` são as séries já registradas deste item nesta sessão.
  */
 export function validarSerie(
   entrada: EntradaSerie,
-  ctx: { sessao: LinhaSessao; item: LinhaItem | null; opcoes: LinhaOpcao[]; seriesDoItem: LinhaSerie[] },
+  ctx: { sessao: LinhaSessao; item: LinhaItem | null; opcoes: LinhaOpcao[]; seriesDoItem: LinhaSerie[]; exerciciosExtras?: number[] },
 ): Recusa | null {
   if (ctx.sessao.finalizadaEm !== null) return { status: 400, erro: "A sessão já foi finalizada." };
   const { item } = ctx;
@@ -61,6 +62,9 @@ export function validarSerie(
   }
   const opcao = ctx.opcoes.find((o) => o.itemId === item.id && o.exercicioId === entrada.exercicioId);
   if (!opcao) return { status: 400, erro: "O exercício não é do mesmo grupo deste item." };
+  if (ctx.exerciciosExtras?.includes(entrada.exercicioId)) {
+    return { status: 409, erro: "Este exercício já é um extra deste treino. Registre as séries nele." };
+  }
   if (entrada.numero > item.series) {
     return { status: 400, erro: `O número da série deve ser de 1 a ${item.series}.` };
   }

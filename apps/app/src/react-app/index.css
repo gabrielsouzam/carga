@@ -35,7 +35,8 @@ body {
 .tela {
   max-width: 480px;
   margin: 0 auto;
-  padding: 28px 20px calc(24px + env(safe-area-inset-bottom));
+  /* O app ocupa a tela toda (viewport-fit=cover): o topo desconta a barra de status do iPhone. */
+  padding: max(28px, calc(env(safe-area-inset-top) + 12px)) 20px calc(24px + env(safe-area-inset-bottom));
 }
 
 h1 {
@@ -303,7 +304,7 @@ button:disabled {
   margin: auto 0 0;
   width: 100%;
   max-width: 100%;
-  max-height: 90dvh;
+  max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top) - 12px));
   border: 0;
   border-radius: 16px 16px 0 0;
   padding: 20px 16px calc(12px + env(safe-area-inset-bottom));
@@ -511,6 +512,58 @@ button:disabled {
   color: var(--texto);
 }
 
+/* Exercício extra: só na sessão do dia. */
+.botao-adicionar {
+  align-self: flex-start;
+  min-height: var(--alvo-toque);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--texto-2);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* A lista rola; o título e o Cancelar ficam. */
+.folha-extras[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.folha-extras h2 {
+  margin-bottom: 4px;
+}
+
+.nota-extras {
+  margin: 0 4px 8px;
+  font-size: 14px;
+}
+
+.lista-extras {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.lista-extras .titulo-secao {
+  margin: 16px 4px 8px;
+}
+
+.lista-extras section:first-child .titulo-secao {
+  margin-top: 4px;
+}
+
+.opcao-treino.compacta {
+  min-height: 52px;
+}
+
+.remover-extra {
+  margin-bottom: 12px;
+}
+
 .rodape {
   position: sticky;
   bottom: 0;
@@ -555,6 +608,7 @@ button:disabled {
 }
 
 .registro-topo {
+  flex: none;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -601,8 +655,8 @@ button:disabled {
 
 .variacoes {
   display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
+  /* Quebra a linha quando não cabem todas (a panturrilha chega a 5 botões). */
+  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
   gap: 4px;
   padding: 3px;
   border: 1px solid var(--borda);

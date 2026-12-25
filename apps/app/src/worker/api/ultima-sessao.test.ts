@@ -69,6 +69,7 @@ describe("escolherUltimasSessoes", () => {
         seriesAbertas: [],
         finalizadaHoje: null,
         deloads: new Set(),
+        extrasDisponiveis: [],
       }).itens[0]!.opcoes[0]!;
 
     const naSegunda = montar(1, 10);
@@ -110,6 +111,7 @@ describe("escolherUltimasSessoes", () => {
         seriesAbertas: [],
         finalizadaHoje: null,
         deloads,
+        extrasDisponiveis: [],
       }).itens[0]!.opcoes[0]!;
       expect(r.ultima?.data).toBe("2026-12-19");
       expect(r.sugestao).toEqual({ cargaAtual: 60, novaCarga: 62.5, direcao: "subir" });
@@ -132,6 +134,7 @@ describe("escolherUltimasSessoes", () => {
         seriesAbertas: [],
         finalizadaHoje: null,
         deloads,
+        extrasDisponiveis: [],
       }).itens[0]!.opcoes[0]!;
       expect(r.ultima?.data).toBe("2026-12-23");
       expect(r.sugestao).toBeNull();
